@@ -100,3 +100,9 @@ Requires Java 25. Run `./gradlew build` on macOS or Linux, or `.\gradlew.bat bui
 ## License
 
 GPL-3.0-or-later. See [LICENSE](LICENSE) and [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+
+## CI Workflow
+
+CI Workflow uses the extension's processing settings and runs the step on the
+complete set of images routed to it. Install the workflow extension alongside
+this build to use the step. [CI Workflow](https://github.com/Cellular-Imaging-Amsterdam-UMC/qupath-ci-workflow)

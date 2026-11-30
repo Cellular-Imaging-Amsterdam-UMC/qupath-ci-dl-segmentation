@@ -617,6 +617,31 @@ final class ModelForm {
         grid.addRow(row, label, control);
     }
 
+    void restorePrediction(Prediction.Settings s) {
+        selectModel(s.model());
+        python.setText(s.python() == null ? "" : s.python());
+        device.setValue(s.device().equalsIgnoreCase("cuda") ? "CUDA" : s.device().equalsIgnoreCase("cpu") ? "CPU" : "Auto");
+        applyChannel(primary, s.channels().primary());
+        applyChannel(secondary, s.channels().secondary());
+        applyChannel(third, s.channels().third());
+        downsample.setText(Double.toString(s.downsample()));
+        diameter.setText(Double.toString(s.diameter()));
+        threshold.setText(s.threshold() == null ? "" : s.threshold().toString());
+        flow.setText(Double.toString(s.flowThreshold()));
+        distance.setText(Integer.toString(s.minDistance()));
+        radius.setText(Double.toString(s.spotRadius()));
+        expansion.setText(Double.toString(s.expansion()));
+        mean.setText(Integer.toString(s.mean()));
+        gaussian.setText(Double.toString(s.gaussian()));
+        nms.setText(s.nms() == null ? "" : s.nms().toString());
+        pixelSize.setText(Double.toString(s.pixelSize()));
+        target.setValue(s.cells() ? "Cells" : "Nuclei");
+        annotations.setSelected(s.annotations());
+        excludeBorder.setSelected(s.excludeBorder());
+        replaceSpots.setSelected(s.replaceSpots());
+        measurements.setSelected(s.measurements());
+    }
+
     Prediction.Settings prediction() {
         boolean cell = engine.isCellpose();
         boolean spot = engine == Engine.SPOTIFLOW;
