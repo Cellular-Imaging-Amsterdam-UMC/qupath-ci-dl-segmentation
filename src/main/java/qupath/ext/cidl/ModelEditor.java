@@ -59,13 +59,13 @@ final class ModelEditor {
             managed.setVisible(false);
             managed.setManaged(false);
         }
-        var browseFile = new MenuItem("Model file…");
+        var browseFile = CiUi.item("Model file…");
         browseFile.setOnAction(event -> {
             var file = new FileChooser().showOpenDialog(dialog.getDialogPane().getScene().getWindow());
             if (file != null)
                 choose(file.toPath(), source, name);
         });
-        var browseFolder = new MenuItem("Model folder…");
+        var browseFolder = CiUi.item("Model folder…");
         browseFolder.setOnAction(event -> {
             var folder = new DirectoryChooser().showDialog(dialog.getDialogPane().getScene().getWindow());
             if (folder != null)

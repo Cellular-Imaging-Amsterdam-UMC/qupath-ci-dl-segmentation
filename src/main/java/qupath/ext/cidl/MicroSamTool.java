@@ -211,7 +211,7 @@ final class MicroSamTool {
                     var name = filename.toLowerCase(Locale.ROOT);
                     if (type != null && (name.endsWith(".pt") || name.endsWith(".pth"))
                             && !name.contains("_decoder") && !name.equals(BASE_MODEL + ".pt") && !name.equals(TINY_MODEL + ".pt")) {
-                        var item = new MenuItem(filename);
+                        var item = CiUi.item(filename);
                         item.setOnAction(action -> model.set(new Model(type, file.toAbsolutePath().toString(), filename)));
                         presets.getItems().add(item);
                     }
@@ -227,7 +227,7 @@ final class MicroSamTool {
     }
 
     private MenuItem presetItem(String type, String name) {
-        var item = new MenuItem(name);
+        var item = CiUi.item(name);
         item.setOnAction(event -> model.set(preset(type, name)));
         return item;
     }

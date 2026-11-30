@@ -125,20 +125,20 @@ final class Workspace {
 
     Workspace(QuPathGUI qupath, boolean training, Map<Engine, StringProperty> pythonPaths,
               ModelLibrary library, MicroSamTool microSam) {
-        this(qupath, training, pythonPaths, library, microSam, null);
+        this(qupath, training, pythonPaths, library, microSam, qupath.getStage(), null);
     }
 
     private Workspace(QuPathGUI qupath, boolean training, Map<Engine, StringProperty> pythonPaths,
-              ModelLibrary library, MicroSamTool microSam, ImageData<BufferedImage> workflowImage) {
+              ModelLibrary library, MicroSamTool microSam, javafx.stage.Window owner, ImageData<BufferedImage> workflowImage) {
         this.qupath = qupath;
         this.workflowImage = workflowImage;
         this.training = training;
         this.loss = training ? new LossChart() : null;
         this.trainingSummary = training ? new TrainingSelectionSummary() : null;
         var heading = training ? "Training" : "Prediction";
-        stage.initOwner(qupath.getStage());
+        stage.initOwner(owner);
         stage.setTitle("CI Deep Learning Segmentation · " + heading + (workflowImage == null ? "" : " · Workflow settings"));
-        if (workflowImage != null) stage.initModality(javafx.stage.Modality.WINDOW_MODAL);
+        if (workflowImage != null && owner == qupath.getStage()) stage.initModality(javafx.stage.Modality.WINDOW_MODAL);
         stage.setMinWidth(training ? 570 : PREDICTION_MIN_WIDTH);
         stage.setMinHeight(training ? TRAINING_MIN_HEIGHT : 510);
         WindowIcon.apply(stage);
@@ -296,11 +296,11 @@ final class Workspace {
         updateContext();
     }
 
-    static Prediction.Settings workflow(QuPathGUI gui, ImageData<BufferedImage> image, Prediction.Settings saved) {
+    static Prediction.Settings workflow(QuPathGUI gui, javafx.stage.Window owner, ImageData<BufferedImage> image, Prediction.Settings saved) {
         var paths = new EnumMap<Engine, StringProperty>(Engine.class);
         for (var engine : Engine.values())
             paths.put(engine, new javafx.beans.property.SimpleStringProperty(ModelForm.pythonPreference(engine).get()));
-        var workspace = new Workspace(gui, false, paths, new ModelLibrary(gui), null, image);
+        var workspace = new Workspace(gui, false, paths, new ModelLibrary(gui), null, owner, image);
         if (saved != null) {
             var engine = saved.engine();
             workspace.tabs.getTabs().stream().filter(tab -> tab.getUserData() == engine)

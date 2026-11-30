@@ -216,9 +216,9 @@ final class ModelManager {
         favorite.setOnAction(event -> setFavorite());
         reveal.setOnAction(event -> reveal());
         remove.setOnAction(event -> remove());
-        copy.getItems().add(new MenuItem("Choose destination"));
+        copy.getItems().add(CiUi.item("Choose destination"));
         copy.setOnShowing(event -> transferChoices(copy, false));
-        move.getItems().add(new MenuItem("Choose destination"));
+        move.getItems().add(CiUi.item("Choose destination"));
         move.setOnShowing(event -> transferChoices(move, true));
         var commands = new FlowPane(7, 6, edit, favorite, reveal, copy, move, remove);
 
@@ -521,12 +521,12 @@ final class ModelManager {
         for (var target : library.writableScopes()) {
             if (target == model.scope())
                 continue;
-            var item = new MenuItem(target.title);
+            var item = CiUi.item(target.title);
             item.setOnAction(event -> startTransfer(model, target, moving));
             menu.getItems().add(item);
         }
         if (library.storage(ModelLibrary.Scope.SHARED) == null) {
-            var configure = new MenuItem("Set shared folder…");
+            var configure = CiUi.item("Set shared folder…");
             configure.setOnAction(event -> chooseShared());
             menu.getItems().add(configure);
         }

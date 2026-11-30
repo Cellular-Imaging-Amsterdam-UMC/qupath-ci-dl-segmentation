@@ -278,9 +278,9 @@ final class ModelForm {
 
         Node browse;
         if (engine == Engine.INSTANSEG && !training) {
-            var folder = new MenuItem("Model folder…");
+            var folder = CiUi.item("Model folder…");
             folder.setOnAction(event -> browseModelFolder());
-            var file = new MenuItem("TorchScript file…");
+            var file = CiUi.item("TorchScript file…");
             file.setOnAction(event -> browseModelFile());
             browse = CiUi.menu("Browse…", null, folder, file);
         } else {
@@ -301,14 +301,14 @@ final class ModelForm {
         if (!presets.isEmpty() || canTrainFromScratch() || library != null) {
             var menu = CiUi.menu("Presets");
             if (canTrainFromScratch()) {
-                var scratch = new MenuItem("Train from scratch");
+                var scratch = CiUi.item("Train from scratch");
                 scratch.setOnAction(event -> selectModel(""));
                 menu.getItems().add(scratch);
                 if (!presets.isEmpty())
                     menu.getItems().add(new SeparatorMenuItem());
             }
             for (var preset : presets) {
-                var item = new MenuItem(preset);
+                var item = CiUi.item(preset);
                 item.setOnAction(event -> selectModel(engine.modelChoice(preset, training)));
                 menu.getItems().add(item);
             }
@@ -325,27 +325,27 @@ final class ModelForm {
         menu.getItems().setAll(fixed);
         var snapshot = library.snapshot(false);
         for (var scope : library.writableScopes()) {
-            var items = new Menu(scope.title);
+            var items = CiUi.menuGroup(scope.title);
             for (var choice : snapshot.models()) {
                 if (choice.scope() != scope || choice.entry().engine() != engine || !library.available(choice, training))
                     continue;
                 var entry = choice.entry();
                 var presets = entry.presets().stream().filter(preset -> preset.training() == training).toList();
-                var use = new MenuItem(entry.name() + (entry.version().isBlank() ? "" : " · " + entry.version()));
+                var use = CiUi.item(entry.name() + (entry.version().isBlank() ? "" : " · " + entry.version()));
                 use.setOnAction(event -> applySelection(new ModelLibrary.Selection(choice, null)));
                 if (presets.isEmpty()) {
                     if (!entry.location().isBlank())
                         items.getItems().add(use);
                     continue;
                 }
-                var model = new Menu(use.getText());
+                var model = CiUi.menuGroup(use.getText());
                 if (!entry.location().isBlank()) {
                     use.setText("Use model");
                     model.getItems().add(use);
                     model.getItems().add(new SeparatorMenuItem());
                 }
                 for (var preset : presets) {
-                    var item = new MenuItem(preset.name());
+                    var item = CiUi.item(preset.name());
                     item.setOnAction(event -> applySelection(new ModelLibrary.Selection(choice, preset)));
                     model.getItems().add(item);
                 }
@@ -356,9 +356,9 @@ final class ModelForm {
         }
         if (!menu.getItems().isEmpty())
             menu.getItems().add(new SeparatorMenuItem());
-        var save = new MenuItem("Save as preset…");
+        var save = CiUi.item("Save as preset…");
         save.setOnAction(event -> savePreset());
-        var manage = new MenuItem("Model Manager…");
+        var manage = CiUi.item("Model Manager…");
         manage.setOnAction(event -> library.show(window, engine, training, this::applySelection));
         menu.getItems().addAll(save, manage);
     }

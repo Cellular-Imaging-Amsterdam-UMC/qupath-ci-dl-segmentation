@@ -18,9 +18,14 @@ import java.util.function.BooleanSupplier;
 
 public final class WorkflowSegmentation {
     public static JsonObject configure(QuPathGUI gui, ImageData<BufferedImage> image, JsonObject previous) {
+        return configure(gui, gui.getStage(), image, previous);
+    }
+
+    public static JsonObject configure(QuPathGUI gui, javafx.stage.Window owner,
+                                       ImageData<BufferedImage> image, JsonObject previous) {
         var gson = new Gson();
         var saved = previous.isEmpty() ? null : settings(previous);
-        var result = Workspace.workflow(gui, image, saved);
+        var result = Workspace.workflow(gui, owner, image, saved);
         return result == null ? null : gson.toJsonTree(result).getAsJsonObject();
     }
 

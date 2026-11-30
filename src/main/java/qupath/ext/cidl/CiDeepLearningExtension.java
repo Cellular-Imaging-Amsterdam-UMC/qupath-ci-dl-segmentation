@@ -21,10 +21,10 @@ public final class CiDeepLearningExtension implements QuPathExtension {
             pythonPaths.put(engine, ModelForm.pythonPreference(engine));
         var library = new ModelLibrary(qupath);
         var microSam = new MicroSamTool(qupath, ModelForm.pythonPreference("microsam"));
-        var menu = new Menu("CI Deep Learning Segmentation");
+        var menu = CiUi.menuGroup("CI Deep Learning Segmentation");
         menu.setGraphic(WindowIcon.view(16));
-        var predict = new MenuItem("Prediction…");
-        var train = new MenuItem("Training…");
+        var predict = CiUi.item("Prediction…");
+        var train = CiUi.item("Training…");
         predict.setOnAction(event -> {
             if (prediction == null)
                 prediction = new Workspace(qupath, false, pythonPaths, library, microSam);
@@ -35,7 +35,7 @@ public final class CiDeepLearningExtension implements QuPathExtension {
                 training = new Workspace(qupath, true, pythonPaths, library, microSam);
             training.show();
         });
-        var models = new MenuItem("Model Manager…");
+        var models = CiUi.item("Model Manager…");
         models.setOnAction(event -> library.show(qupath.getStage(), null, null, selection -> {
             if (selection.preset() != null && selection.preset().training()) {
                 if (training == null)
@@ -47,7 +47,7 @@ public final class CiDeepLearningExtension implements QuPathExtension {
                 prediction.showSelection(selection);
             }
         }));
-        var prompt = new MenuItem("µSAM annotation…", MethodIcons.microSam(16));
+        var prompt = CiUi.item("µSAM annotation…", MethodIcons.microSam(16));
         prompt.setOnAction(event -> microSam.show());
         var batch = CiBatch.action(qupath, "CI Deep Learning Segmentation", WorkflowSegmentation::configure, WorkflowSegmentation::run);
         menu.getItems().addAll(predict, batch, train, models, prompt);
