@@ -5,6 +5,7 @@ import inspect
 import json
 import logging
 import math
+import os
 import re
 import sys
 from importlib.metadata import PackageNotFoundError, version
@@ -170,6 +171,30 @@ def train_cellpose(config, device):
     Path(model_path).replace(artifact)
 
 
+def local_spotiflow_model(name):
+    path = Path(name)
+    if path.is_dir():
+        return path
+    if path.name != name:
+        return None
+
+    for variable in ("SPOTIFLOW_LOCAL_MODELS_PATH", "SPOTIFLOW_CACHE_DIR", "QUPATH_BASE"):
+        value = os.environ.get(variable)
+        if not value:
+            continue
+        root = Path(value)
+        if variable == "QUPATH_BASE":
+            root /= "spotiflow_models"
+        for folder in (root / name, root / "models" / name):
+            if (folder / "config.yaml").is_file() and (folder / "best.pt").is_file():
+                return folder
+
+    folder = Path.home() / ".spotiflow" / "models" / name
+    if (folder / "config.yaml").is_file() and (folder / "best.pt").is_file():
+        return folder
+    return None
+
+
 def spotiflow_model(config, device):
     from spotiflow.model import Spotiflow
 
@@ -178,10 +203,13 @@ def spotiflow_model(config, device):
         from spotiflow.model.config import SpotiflowModelConfig
 
         model = Spotiflow(SpotiflowModelConfig(sigma=config["sigma"]))
-    elif Path(name).is_dir():
-        model = Spotiflow.from_folder(name, map_location=device, inference_mode=config["task"] == "predict")
     else:
-        model = Spotiflow.from_pretrained(name, map_location=device, inference_mode=config["task"] == "predict")
+        local = local_spotiflow_model(name)
+        inference = config["task"] == "predict"
+        if local is not None:
+            model = Spotiflow.from_folder(str(local), which="best", map_location=device, inference_mode=inference)
+        else:
+            model = Spotiflow.from_pretrained(name, map_location=device, inference_mode=inference)
     if model.config.is_3d or model.config.in_channels != 1 or model.config.out_channels != 1:
         raise ValueError("Choose a single-channel, single-class 2D Spotiflow model.")
     print(f"Spotiflow {version('spotiflow')} · model {name or 'from scratch'} · {device}")

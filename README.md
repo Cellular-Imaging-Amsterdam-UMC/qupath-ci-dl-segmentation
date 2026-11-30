@@ -27,7 +27,7 @@ Cellpose 3 and 4 can share this environment through cellpose3_legacy. The Cellpo
 
 ### Portable installations
 
-The extension recognizes `CELLPOSE_LOCAL_MODELS_PATH`, `STARDIST_LOCAL_MODELS_PATH`, and `SPOTIFLOW_LOCAL_MODELS_PATH` for the lesson model folders. Spotiflow also honors its own `SPOTIFLOW_CACHE_DIR`. Set `CI_DL_CELLPOSE_PYTHON` or `CI_DL_SPOTIFLOW_PYTHON` before launching QuPath to supply an initial Python path. A portable install with `QUPATH_BASE` can automatically pick up `PythonEnvs/qupathenv/python.exe`.
+The extension recognizes `CELLPOSE_LOCAL_MODELS_PATH`, `STARDIST_LOCAL_MODELS_PATH`, and `SPOTIFLOW_LOCAL_MODELS_PATH` for the lesson model folders. Spotiflow searches both the configured model directory and `SPOTIFLOW_CACHE_DIR` for extracted models. Prediction and fine-tuning load the local `best.pt` and configuration directly. A registered name with no local model can still use the Spotiflow downloader. Set `CI_DL_CELLPOSE_PYTHON` or `CI_DL_SPOTIFLOW_PYTHON` before launching QuPath to supply an initial Python path. A portable install with `QUPATH_BASE` can automatically pick up `PythonEnvs/qupathenv/python.exe`.
 
 ## Prediction
 
