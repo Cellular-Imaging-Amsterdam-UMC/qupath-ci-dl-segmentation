@@ -18,7 +18,7 @@ final class ModelEditor {
 
     static Result open(Window owner, ModelLibrary library, ModelLibrary.Choice existing,
                        Engine suggestedEngine, String suggestedScope) {
-        var dialog = new Dialog<Result>();
+        var dialog = CiUi.<Result>dialog();
         dialog.initOwner(owner);
         dialog.setTitle(existing == null ? "Import model" : "Edit model");
         var name = new TextField();
@@ -71,7 +71,7 @@ final class ModelEditor {
             if (folder != null)
                 choose(folder.toPath(), source, name);
         });
-        var location = new HBox(8, source, new MenuButton("Browse…", null, browseFile, browseFolder));
+        var location = new HBox(8, source, CiUi.menu("Browse…", null, browseFile, browseFolder));
         HBox.setHgrow(source, Priority.ALWAYS);
         var grid = new GridPane();
         grid.setHgap(10);

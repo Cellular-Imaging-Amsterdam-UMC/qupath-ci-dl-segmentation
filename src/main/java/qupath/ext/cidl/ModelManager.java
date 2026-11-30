@@ -40,18 +40,18 @@ final class ModelManager {
     private final Label path = new Label();
     private final Label notes = new Label();
     private final HBox identity = new HBox(8);
-    private final Button edit = new Button("Edit model…");
-    private final ToggleButton favorite = new ToggleButton("Favorite");
-    private final Button reveal = new Button("Show folder");
-    private final Button remove = new Button("Remove entry…");
-    private final MenuButton copy = new MenuButton("Copy to");
-    private final MenuButton move = new MenuButton("Move to");
-    private final Button createPreset = new Button("New preset…");
-    private final Button editPreset = new Button("Edit…");
-    private final Button duplicatePreset = new Button("Duplicate…");
-    private final Button removePreset = new Button("Remove…");
-    private final Button use = new Button("Use selection");
-    private final Button cancel = new Button("Cancel transfer");
+    private final Button edit = CiUi.button("Edit model…");
+    private final ToggleButton favorite = CiUi.toggle("Favorite");
+    private final Button reveal = CiUi.button("Show folder");
+    private final Button remove = CiUi.button("Remove entry…");
+    private final MenuButton copy = CiUi.menu("Copy to");
+    private final MenuButton move = CiUi.menu("Move to");
+    private final Button createPreset = CiUi.button("New preset…");
+    private final Button editPreset = CiUi.button("Edit…");
+    private final Button duplicatePreset = CiUi.button("Duplicate…");
+    private final Button removePreset = CiUi.button("Remove…");
+    private final Button use = CiUi.button("Use selection");
+    private final Button cancel = CiUi.button("Cancel transfer");
     private final ProgressIndicator progress = new ProgressIndicator();
     private final AtomicBoolean cancelTransfer = new AtomicBoolean();
     private ModelLibrary.Snapshot snapshot;
@@ -114,12 +114,12 @@ final class ModelManager {
     private Node header() {
         var title = new Label("Model Manager");
         title.getStyleClass().add("workspace-title");
-        var add = new Button("Import model…");
+        var add = CiUi.button("Import model…");
         add.getStyleClass().add("primary");
         add.setOnAction(event -> importModel());
-        var shared = new Button("Shared folder…");
+        var shared = CiUi.button("Shared folder…");
         shared.setOnAction(event -> chooseShared());
-        var refresh = new Button("Refresh");
+        var refresh = CiUi.button("Refresh");
         refresh.setOnAction(event -> refresh(selected()));
         var spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
@@ -147,7 +147,7 @@ final class ModelManager {
     }
 
     private ToggleButton methodButton(String label, Engine engine) {
-        var button = new ToggleButton(label, engine == null ? null : MethodIcons.view(engine, 16));
+        var button = CiUi.toggle(label, engine == null ? null : MethodIcons.view(engine, 16));
         button.setUserData(engine);
         button.setToggleGroup(methods);
         button.setMaxWidth(Double.MAX_VALUE);
@@ -268,7 +268,7 @@ final class ModelManager {
             status.setText("Stopping after the current file…");
             cancel.setDisable(true);
         });
-        var close = new Button("Close");
+        var close = CiUi.button("Close");
         close.setOnAction(event -> stage.close());
         close.disableProperty().bind(progress.visibleProperty());
         var row = new HBox(8, status, progress, cancel, close);

@@ -52,7 +52,7 @@ final class PresetEditor {
         var engine = model.entry().engine();
         threshold.setPromptText("Model default");
         nms.setPromptText("Model default");
-        var dialog = new Dialog<Result>();
+        var dialog = CiUi.<Result>dialog();
         dialog.initOwner(owner);
         dialog.setTitle("Preset · " + engine.title);
         dialog.setHeaderText(model.entry().name());

@@ -247,7 +247,7 @@ final class ModelForm {
 
     private HBox pythonPicker() {
         python.setPromptText("python on PATH");
-        var browse = new Button("Browse…");
+        var browse = CiUi.button("Browse…");
         browse.setOnAction(event -> {
             var selected = fileChooser("Choose Python executable", python.getText(), null).showOpenDialog(window);
             if (selected != null)
@@ -280,9 +280,9 @@ final class ModelForm {
             folder.setOnAction(event -> browseModelFolder());
             var file = new MenuItem("TorchScript file…");
             file.setOnAction(event -> browseModelFile());
-            browse = new MenuButton("Browse…", null, folder, file);
+            browse = CiUi.menu("Browse…", null, folder, file);
         } else {
-            var button = new Button("Browse…");
+            var button = CiUi.button("Browse…");
             button.setOnAction(event -> {
                 if (engine.browsesFolders(training))
                     browseModelFolder();
@@ -297,7 +297,7 @@ final class ModelForm {
         HBox.setHgrow(display, Priority.ALWAYS);
         var presets = engine.modelPresets(training);
         if (!presets.isEmpty() || canTrainFromScratch() || library != null) {
-            var menu = new MenuButton("Presets");
+            var menu = CiUi.menu("Presets");
             if (canTrainFromScratch()) {
                 var scratch = new MenuItem("Train from scratch");
                 scratch.setOnAction(event -> selectModel(""));

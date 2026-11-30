@@ -1,9 +1,6 @@
 package qupath.ext.cidl;
 
 import com.google.gson.*;
-import javafx.collections.FXCollections;
-import javafx.scene.control.*;
-import javafx.scene.layout.VBox;
 import qupath.lib.gui.QuPathGUI;
 import qupath.lib.images.ImageData;
 import qupath.lib.objects.PathObjects;
@@ -23,48 +20,8 @@ public final class WorkflowSegmentation {
     public static JsonObject configure(QuPathGUI gui, ImageData<BufferedImage> image, JsonObject previous) {
         var gson = new Gson();
         var saved = previous.isEmpty() ? null : gson.fromJson(previous, Prediction.Settings.class);
-        var dialog = new Dialog<JsonObject>();
-        dialog.initOwner(gui.getStage());
-        dialog.setTitle("CI Deep Learning Segmentation · workflow settings");
-        var pane = dialog.getDialogPane();
-        var css = WorkflowSegmentation.class.getResource("workspace.css");
-        if (css != null) pane.getStylesheets().add(css.toExternalForm());
-        var button = new ButtonType("Save step", ButtonBar.ButtonData.OK_DONE);
-        pane.getButtonTypes().addAll(button, ButtonType.CANCEL);
-        var engines = new ComboBox<>(FXCollections.observableArrayList(Engine.values()));
-        engines.setConverter(new javafx.util.StringConverter<>() {
-            @Override public String toString(Engine e) { return e == null ? "" : e.title; }
-            @Override public Engine fromString(String s) { return Engine.valueOf(s); }
-        });
-        var formHost = new javafx.scene.layout.StackPane();
-        var forms = new java.util.EnumMap<Engine, ModelForm>(Engine.class);
-        var message = new Label("Uses area annotations when available, otherwise the first image plane.");
-        message.setWrapText(true);
-        engines.valueProperty().addListener((obs, before, engine) -> {
-            var form = forms.computeIfAbsent(engine, e -> {
-                var created = new ModelForm(e, false, gui.getStage(),
-                        new javafx.beans.property.SimpleStringProperty(ModelForm.pythonPreference(e).get()));
-                created.updateChannels(Channels.choices(image.getServer()));
-                if (saved != null && saved.engine() == e) created.restorePrediction(saved);
-                return created;
-            });
-            formHost.getChildren().setAll(form.content());
-        });
-        engines.setValue(saved == null ? Engine.CELLPOSE : saved.engine());
-        var body = new VBox(9, engines, message, formHost);
-        body.setPrefWidth(630);
-        pane.setContent(body);
-        pane.lookupButton(button).addEventFilter(javafx.event.ActionEvent.ACTION, event -> {
-            try {
-                pane.setUserData(gson.toJsonTree(forms.get(engines.getValue()).prediction()).getAsJsonObject());
-            } catch (RuntimeException e) {
-                message.setText(e.getMessage());
-                event.consume();
-            }
-        });
-        dialog.setResizable(true);
-        dialog.setResultConverter(selected -> selected == button ? (JsonObject)pane.getUserData() : null);
-        return dialog.showAndWait().orElse(null);
+        var result = Workspace.workflow(gui, image, saved);
+        return result == null ? null : gson.toJsonTree(result).getAsJsonObject();
     }
 
     public static List<ProjectImageEntry<BufferedImage>> run(QuPathGUI gui, Project<BufferedImage> project,

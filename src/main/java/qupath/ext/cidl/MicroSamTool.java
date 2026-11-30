@@ -97,7 +97,7 @@ final class MicroSamTool {
     }
 
     ToggleButton toggle() {
-        var toggle = new ToggleButton("µSAM", MethodIcons.microSam(15));
+        var toggle = CiUi.toggle("µSAM", MethodIcons.microSam(15));
         toggle.setTooltip(new Tooltip("Turn quick annotation on or off"));
         toggle.selectedProperty().bindBidirectional(enabled);
         toggle.setOnAction(event -> {
@@ -141,7 +141,7 @@ final class MicroSamTool {
         var executable = new TextField();
         executable.textProperty().bindBidirectional(python);
         executable.setPromptText("python on PATH");
-        var browsePython = new Button("Browse…");
+        var browsePython = CiUi.button("Browse…");
         browsePython.setOnAction(event -> {
             var chooser = new FileChooser();
             chooser.setTitle("Choose Python executable");
@@ -185,7 +185,7 @@ final class MicroSamTool {
                         : ModelForm.modelDisplayName(model.get().path()), model),
                 Bindings.createStringBinding(() -> model.get().path().isBlank() ? model.get().name() : model.get().path(), model));
         display.setId("ci-microsam-model");
-        var browse = new Button("Browse…");
+        var browse = CiUi.button("Browse…");
         browse.setOnAction(event -> {
             var chooser = new FileChooser();
             chooser.setTitle("Choose µSAM checkpoint");
@@ -199,7 +199,7 @@ final class MicroSamTool {
         });
         var base = presetItem(BASE_MODEL, "Light microscopy · ViT-B");
         var tiny = presetItem(TINY_MODEL, "Light microscopy · ViT-Tiny");
-        var presets = new MenuButton("Presets", null, base, tiny);
+        var presets = CiUi.menu("Presets", null, base, tiny);
         presets.setOnShowing(event -> {
             presets.getItems().setAll(base, tiny);
             if (modelFolder == null || !Files.isDirectory(modelFolder))

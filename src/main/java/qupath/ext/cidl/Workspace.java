@@ -61,6 +61,8 @@ final class Workspace {
     private static final double TRAINING_MIN_HEIGHT = 630;
     private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger(Workspace.class);
     private final QuPathGUI qupath;
+    private final ImageData<BufferedImage> workflowImage;
+    private Prediction.Settings workflowResult;
     private final boolean training;
     private final Stage stage = new Stage();
     private final TabPane tabs = new TabPane();
@@ -68,15 +70,15 @@ final class Workspace {
     private final TextArea log = new TextArea();
     private final Label status = new Label("Ready");
     private final Label context = new Label();
-    private final Button chooseImages = new Button("Choose images…");
-    private final Button addCurrentImage = new Button("Add current open image");
+    private final Button chooseImages = CiUi.button("Choose images…");
+    private final Button addCurrentImage = CiUi.button("Add current open image");
     private final Tooltip addCurrentTooltip = new Tooltip();
-    private final Button addClasses = new Button("Add region classes");
-    private final Button addTraining = new Button("Add Training Rectangle");
-    private final Button addValidation = new Button("Add Validation Rectangle");
+    private final Button addClasses = CiUi.button("Add region classes");
+    private final Button addTraining = CiUi.button("Add Training Rectangle");
+    private final Button addValidation = CiUi.button("Add Validation Rectangle");
     private final Button toggleRectangleLocks = new Button();
     private final Button run;
-    private final Button cancel = new Button("Stop");
+    private final Button cancel = CiUi.button("Stop");
     private final LossChart loss;
     private final List<ProjectImageEntry<BufferedImage>> selected = new ArrayList<>();
     private final TrainingSelectionSummary trainingSummary;
@@ -123,17 +125,24 @@ final class Workspace {
 
     Workspace(QuPathGUI qupath, boolean training, Map<Engine, StringProperty> pythonPaths,
               ModelLibrary library, MicroSamTool microSam) {
+        this(qupath, training, pythonPaths, library, microSam, null);
+    }
+
+    private Workspace(QuPathGUI qupath, boolean training, Map<Engine, StringProperty> pythonPaths,
+              ModelLibrary library, MicroSamTool microSam, ImageData<BufferedImage> workflowImage) {
         this.qupath = qupath;
+        this.workflowImage = workflowImage;
         this.training = training;
         this.loss = training ? new LossChart() : null;
         this.trainingSummary = training ? new TrainingSelectionSummary() : null;
         var heading = training ? "Training" : "Prediction";
         stage.initOwner(qupath.getStage());
-        stage.setTitle("CI Deep Learning Segmentation · " + heading);
+        stage.setTitle("CI Deep Learning Segmentation · " + heading + (workflowImage == null ? "" : " · Workflow settings"));
+        if (workflowImage != null) stage.initModality(javafx.stage.Modality.WINDOW_MODAL);
         stage.setMinWidth(training ? 570 : PREDICTION_MIN_WIDTH);
         stage.setMinHeight(training ? TRAINING_MIN_HEIGHT : 510);
         WindowIcon.apply(stage);
-        qupath.getStage().addEventHandler(WindowEvent.WINDOW_HIDING, event -> {
+        if (workflowImage == null) qupath.getStage().addEventHandler(WindowEvent.WINDOW_HIDING, event -> {
             if (active != null)
                 active.cancel();
         });
@@ -209,7 +218,7 @@ final class Workspace {
             top.getChildren().add(toolbar);
         }
         content.getChildren().add(tabs);
-        if (!training) {
+        if (!training && workflowImage == null) {
             comparison = new ModelComparison(qupath, () -> activeForm().prediction(),
                     () -> activeForm().selectedModelName(), this::enqueue);
             comparisonPane = comparison.pane();
@@ -223,12 +232,12 @@ final class Workspace {
         log.setPrefHeight(logHeight);
         log.setMaxHeight(logHeight);
         log.getStyleClass().add("runtime-log");
-        content.getChildren().add(card("Run log", log));
+        if (workflowImage == null) content.getChildren().add(card("Run log", log));
         if (loss != null)
             content.getChildren().add(loss.content());
         content.getStyleClass().add("workspace-body");
 
-        run = new Button(training ? "Start training" : "Run prediction");
+        run = CiUi.button(workflowImage != null ? "Save step" : training ? "Start training" : "Run prediction");
         run.getStyleClass().add("primary");
         run.setOnAction(event -> start());
         if (comparison != null)
@@ -241,6 +250,13 @@ final class Workspace {
                 cancel.setDisable(true);
             }
         });
+        if (workflowImage != null) {
+            cancel.setText("Cancel");
+            cancel.setGraphic(null);
+            CiUi.decorate(cancel);
+            cancel.setDisable(false);
+            cancel.setOnAction(event -> stage.hide());
+        }
         status.setMinWidth(0);
         status.setMaxWidth(Double.MAX_VALUE);
         var footer = new HBox(8, status, cancel, run);
@@ -255,7 +271,7 @@ final class Workspace {
         scene.getStylesheets().add(Workspace.class.getResource("workspace.css").toExternalForm());
         stage.setScene(scene);
 
-        qupath.imageDataProperty().addListener((value, before, after) -> updateContext());
+        if (workflowImage == null) qupath.imageDataProperty().addListener((value, before, after) -> updateContext());
         if (training) {
             stage.showingProperty().addListener((value, before, after) -> {
                 observeTrainingViewers();
@@ -278,6 +294,21 @@ final class Workspace {
             });
         }
         updateContext();
+    }
+
+    static Prediction.Settings workflow(QuPathGUI gui, ImageData<BufferedImage> image, Prediction.Settings saved) {
+        var paths = new EnumMap<Engine, StringProperty>(Engine.class);
+        for (var engine : Engine.values())
+            paths.put(engine, new javafx.beans.property.SimpleStringProperty(ModelForm.pythonPreference(engine).get()));
+        var workspace = new Workspace(gui, false, paths, new ModelLibrary(gui), null, image);
+        if (saved != null) {
+            var engine = saved.engine();
+            workspace.tabs.getTabs().stream().filter(tab -> tab.getUserData() == engine)
+                    .findFirst().ifPresent(workspace.tabs.getSelectionModel()::select);
+            workspace.forms.get(engine).restorePrediction(saved);
+        }
+        workspace.stage.showAndWait();
+        return workspace.workflowResult;
     }
 
     void showSelection(ModelLibrary.Selection selection) {
@@ -397,6 +428,12 @@ final class Workspace {
     }
 
     private void updateContext() {
+        if (workflowImage != null) {
+            context.setText("Workflow settings · Area annotations or the first image plane");
+            var channels = Channels.choices(workflowImage.getServer());
+            forms.values().forEach(form -> form.updateChannels(channels));
+            return;
+        }
         var data = qupath.getImageData();
         List<Channels.Choice> channels = List.of();
         if (training) {
@@ -475,19 +512,13 @@ final class Workspace {
         var project = qupath.getProject();
         if (project == null)
             return;
-        var pane = ProjectDialogs.createImageChoicePane(qupath, project.getImageList(), selected,
-                "Select the images that contain Training or Validation rectangles.");
-        var dialog = new Dialog<ButtonType>();
-        dialog.initOwner(stage);
-        dialog.setTitle("Training images");
-        dialog.setResizable(true);
-        dialog.getDialogPane().setContent(pane);
-        dialog.getDialogPane().getButtonTypes().addAll(ButtonType.APPLY, ButtonType.CANCEL);
-        if (dialog.showAndWait().orElse(ButtonType.CANCEL) == ButtonType.APPLY && qupath.getProject() == project) {
+        CiUi.chooseImages(qupath, stage, project.getImageList(), selected, "Training images",
+                "Select the images that contain Training or Validation rectangles.").ifPresent(chosen -> {
+            if (qupath.getProject() != project) return;
             selected.clear();
-            selected.addAll(pane.getTargetItems());
+            selected.addAll(chosen);
             updateContext();
-        }
+        });
     }
 
     private void addClasses() {
@@ -617,6 +648,11 @@ final class Workspace {
         var form = activeForm();
         var engine = form.engine;
         try {
+            if (workflowImage != null) {
+                workflowResult = form.prediction();
+                stage.hide();
+                return;
+            }
             if (training) {
                 var project = qupath.getProject();
                 if (project == null || selected.isEmpty())
@@ -651,8 +687,8 @@ final class Workspace {
                 launch(engine, job -> Prediction.run(job, data, regions, settings));
             }
         } catch (RuntimeException e) {
-            enqueue("Error · " + message(e));
-            status.setText("Check inputs");
+            if (workflowImage == null) enqueue("Error · " + message(e));
+            status.setText(workflowImage == null ? "Check inputs" : message(e));
         }
     }
 

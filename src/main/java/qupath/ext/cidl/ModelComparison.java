@@ -51,10 +51,10 @@ final class ModelComparison {
     private final Label aLabel = new Label("A · Choose a model on any tab");
     private final Label bLabel = new Label("B · Choose a model on any tab");
     private final Label summary = new Label();
-    private final Button run = new Button("Compare");
-    private final Button stop = new Button("Stop comparison");
-    private final Button clear = new Button("Clear preview");
-    private final ToggleButton show = new ToggleButton("Show overlay");
+    private final Button run = CiUi.button("Compare");
+    private final Button stop = CiUi.button("Stop comparison");
+    private final Button clear = CiUi.button("Clear preview");
+    private final ToggleButton show = CiUi.toggle("Show overlay");
     private final ComboBox<String> display = new ComboBox<>();
     private final Slider divider = new Slider(0, 1, 0.5);
     private final Slider opacity = new Slider(0.15, 1, .85);
@@ -78,8 +78,8 @@ final class ModelComparison {
     }
 
     TitledPane pane() {
-        var setA = new Button("Set A");
-        var setB = new Button("Set B");
+        var setA = CiUi.button("Set A");
+        var setB = CiUi.button("Set B");
         setA.setOnAction(event -> capture(true));
         setB.setOnAction(event -> capture(false));
         run.setDisable(true);

@@ -49,7 +49,8 @@ public final class CiDeepLearningExtension implements QuPathExtension {
         }));
         var prompt = new MenuItem("µSAM annotation…", MethodIcons.microSam(16));
         prompt.setOnAction(event -> microSam.show());
-        menu.getItems().addAll(predict, train, models, prompt);
+        var batch = CiBatch.action(qupath, "CI Deep Learning Segmentation", WorkflowSegmentation::configure, WorkflowSegmentation::run);
+        menu.getItems().addAll(predict, batch, train, models, prompt);
         qupath.getMenu("Extensions", true).getItems().add(menu);
     }
 
