@@ -44,18 +44,18 @@ final class ModelLibrary {
     record Options(Channels channels, Double downsample, Double pixelSize, Boolean cells, Double threshold,
                    Double nms, Double diameter, Double flow, Integer mean, Double gaussian,
                    Integer minDistance, Double spotRadius, Double expansion, Boolean excludeBorder,
-                   Boolean annotations, Boolean measurements, Boolean replaceSpots, String device, TrainingValues training) {
+                   Boolean annotations, Boolean measurements, Boolean replaceSpots, String device, TrainingValues training, String expansionUnit) {
         static Options from(Prediction.Settings s) {
             return new Options(s.channels(), s.downsample(), s.pixelSize(), s.cells(), s.threshold(),
                     s.nms(), s.diameter(), s.flowThreshold(), s.mean(), s.gaussian(), s.minDistance(),
                     s.spotRadius(), s.expansion(), s.excludeBorder(), s.annotations(), s.measurements(),
-                    s.replaceSpots(), s.device(), null);
+                    s.replaceSpots(), s.device(), null, s.expansionUnit());
         }
 
         static Options from(Training.Settings s) {
             return new Options(s.channels(), s.downsample(), s.pixelSize(), null, null, null, s.diameter(), null,
                     s.mean(), s.gaussian(), null, null, null, null, null, null, null, s.device(),
-                    new TrainingValues(s.epochs(), s.learningRate(), s.batchSize(), s.minimumMasks(), s.crop(), s.sigma()));
+                    new TrainingValues(s.epochs(), s.learningRate(), s.batchSize(), s.minimumMasks(), s.crop(), s.sigma()), null);
         }
     }
 

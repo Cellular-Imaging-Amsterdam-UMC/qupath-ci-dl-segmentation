@@ -27,16 +27,22 @@ import java.util.Map;
 
 final class Prediction {
     private static final String SPOT_SOURCE = "ci.dl.spotiflow";
+    private static final String WORKFLOW_STEP = "CI Workflow step";
 
     record Region(PathObject parent, ROI roi) {}
     record Settings(Engine engine, String python, String model, String device, Channels channels,
                     double downsample, double diameter, Double threshold, double flowThreshold,
                     int minDistance, double spotRadius, double expansion, int mean, double gaussian,
                     boolean annotations, boolean excludeBorder, boolean measurements, boolean replaceSpots,
-                    Double nms, boolean cells, double pixelSize) {}
+                    Double nms, boolean cells, double pixelSize, String expansionUnit) {}
     private record Export(PatchIO.Patch patch, RegionRequest request, Path output) {}
 
     static void run(Job job, ImageData<BufferedImage> image, List<Region> regions, Settings s) throws Exception {
+        run(job, image, regions, s, null);
+    }
+
+    static void run(Job job, ImageData<BufferedImage> image, List<Region> regions, Settings s, String workflowStep)
+            throws Exception {
         var results = compute(job, image, regions, s);
         job.apply(() -> {
             var hierarchy = image.getHierarchy();
@@ -52,11 +58,14 @@ final class Prediction {
                 var objects = results.get(i);
                 if (s.engine() == Engine.SPOTIFLOW && s.replaceSpots()) {
                     var existing = parent.getChildObjects().stream()
-                            .filter(object -> "true".equals(object.getMetadata().get(SPOT_SOURCE))).toList();
+                                                        .filter(object -> "true".equals(object.getMetadata().get(SPOT_SOURCE)))
+                            .filter(object -> workflowStep == null || workflowStep.equals(object.getMetadata().get(WORKFLOW_STEP))).toList();
                     hierarchy.removeObjects(existing, true);
                 }
-                for (var object : objects)
+                for (var object : objects) {
+                    if (workflowStep != null) object.getMetadata().put(WORKFLOW_STEP, workflowStep);
                     hierarchy.addObjectBelowParent(parent, object, false);
+                }
                 if (s.engine() == Engine.SPOTIFLOW) {
                     var count = parent.getChildObjects().stream().filter(PathObject::isDetection)
                             .filter(object -> PathClass.fromString("Foci").equals(object.getPathClass())).count();
@@ -73,10 +82,33 @@ final class Prediction {
 
     static List<List<PathObject>> compute(Job job, ImageData<BufferedImage> image, List<Region> regions, Settings s)
             throws Exception {
+        validateExpansion(image, s);
         var channels = s.channels().resolve(image.getServer());
-        if (s.engine() == Engine.STARDIST_QP)
-            return starDist(job, image, regions, s, channels.getFirst());
-        return runPython(job, image, regions, s, channels);
+        var results = s.engine() == Engine.STARDIST_QP ? starDist(job, image, regions, s, channels.getFirst())
+                : runPython(job, image, regions, s, channels);
+        if (s.measurements())
+            addMeasurements(job, image, results, s.downsample());
+        return results;
+    }
+
+    static void validateExpansion(ImageData<BufferedImage> image, Settings settings) {
+        if (settings.expansion() > 0 && !settings.annotations())
+            ExpansionCalibration.validate(image.getServer().getPixelCalibration(), image.getServerPath());
+    }
+
+    static void addMeasurements(Job job, ImageData<BufferedImage> image,
+                                        List<List<PathObject>> results, double downsample) throws Exception {
+        var server = image.getServer();
+        var calibration = server.getPixelCalibration();
+        var measurements = java.util.EnumSet.allOf(ObjectMeasurements.Measurements.class);
+        var compartments = java.util.EnumSet.of(ObjectMeasurements.Compartments.NUCLEUS,
+                ObjectMeasurements.Compartments.CYTOPLASM, ObjectMeasurements.Compartments.CELL);
+        for (var region : results)
+            for (var object : region) {
+                job.check();
+                ObjectMeasurements.addShapeMeasurements(object, calibration);
+                ObjectMeasurements.addIntensityMeasurements(server, object, downsample, measurements, compartments);
+            }
     }
 
     static List<Region> selectedRegions(ImageData<BufferedImage> data) {
@@ -143,8 +175,7 @@ final class Prediction {
         var labels = PatchIO.readLabels(job, e.output(), width, height);
         var rois = ContourTracing.createROIs(SimpleImages.createFloatImage(labels, width, height), e.request(), 1, -1);
         var parentGeometry = region.getGeometry();
-        var server = data.getServer();
-        var calibration = server.getPixelCalibration();
+        var calibration = data.getServer().getPixelCalibration();
         var objects = new ArrayList<PathObject>();
         var pathClass = segmentationClass(s);
         for (var roi : rois.values()) {
@@ -158,26 +189,15 @@ final class Prediction {
             if (s.annotations()) {
                 objects.add(PathObjects.createAnnotationObject(nucleus, pathClass));
             } else if (s.expansion() > 0) {
-                var cell = CellTools.estimateCellBoundary(geometry, s.expansion(), 1.5);
+                var cell = ExpansionCalibration.expand(geometry, s.expansion(), s.expansionUnit(), calibration);
                 var cellRoi = GeometryTools.geometryToROI(clip(cell, parentGeometry), region.getImagePlane());
                 objects.add(PathObjects.createCellObject(cellRoi, nucleus, pathClass, null));
             } else {
                 objects.add(PathObjects.createDetectionObject(nucleus, pathClass));
             }
         }
-        List<PathObject> result = s.expansion() > 0 && !s.annotations() && !objects.isEmpty()
+        return s.expansion() > 0 && !s.annotations() && !objects.isEmpty()
                 ? CellTools.constrainCellOverlaps(objects) : objects;
-        if (s.measurements()) {
-            var measurements = java.util.EnumSet.allOf(ObjectMeasurements.Measurements.class);
-            for (var object : result) {
-                job.check();
-                ObjectMeasurements.addShapeMeasurements(object, calibration);
-                var compartments = java.util.EnumSet.of(ObjectMeasurements.Compartments.NUCLEUS,
-                        ObjectMeasurements.Compartments.CYTOPLASM, ObjectMeasurements.Compartments.CELL);
-                ObjectMeasurements.addIntensityMeasurements(server, object, s.downsample(), measurements, compartments);
-            }
-        }
-        return result;
     }
 
     private static Geometry clip(Geometry geometry, Geometry parent) {
@@ -239,12 +259,6 @@ final class Prediction {
             invoke(b.getMethod("preprocess", ImageOp[].class), builder, (Object) filters.toArray(ImageOp[]::new));
         if (s.annotations())
             invoke(b.getMethod("createAnnotations"), builder);
-        else if (s.expansion() > 0)
-            invoke(b.getMethod("cellExpansion", double.class), builder, s.expansion() * size);
-        if (s.measurements()) {
-            invoke(b.getMethod("measureShape"), builder);
-            invoke(b.getMethod("measureIntensity"), builder);
-        }
         var model = invoke(b.getMethod("build"), builder);
         var detect = type.getMethod("detectObjects", ImageData.class, ROI.class);
         var results = new ArrayList<List<PathObject>>();
@@ -253,8 +267,19 @@ final class Prediction {
                 job.check();
                 job.log("StarDist region " + (results.size() + 1) + " of " + regions.size() + "…");
                 var objects = (List<?>) invoke(detect, model, image, region.roi());
-                results.add(objects.stream().map(PathObject.class::cast)
-                        .filter(object -> !s.excludeBorder() || !touchesImage(object.getROI(), image)).toList());
+                var retained = objects.stream().map(PathObject.class::cast)
+                        .filter(object -> !s.excludeBorder() || !touchesImage(object.getROI(), image)).toList();
+                if (!s.annotations() && s.expansion() > 0 && !retained.isEmpty()) {
+                    var calibration = image.getServer().getPixelCalibration();
+                    var area = region.roi().getGeometry();
+                    var cells = retained.stream().map(object -> {
+                        var nucleus = object.getROI();
+                        var expanded = ExpansionCalibration.expand(nucleus.getGeometry(), s.expansion(), s.expansionUnit(), calibration);
+                        var cell = GeometryTools.geometryToROI(clip(expanded, area), nucleus.getImagePlane());
+                        return (PathObject)PathObjects.createCellObject(cell, nucleus, object.getPathClass(), object.getMeasurementList());
+                    }).toList();
+                    results.add(CellTools.constrainCellOverlaps(cells));
+                } else results.add(retained);
             }
         } finally {
             if (model instanceof AutoCloseable closeable)

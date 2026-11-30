@@ -41,6 +41,7 @@ final class ModelForm {
 
     final Engine engine;
     private final boolean training;
+    private qupath.lib.images.servers.PixelCalibration referenceCalibration;
     private final Window window;
     private final ModelLibrary library;
     private final TextField python = new TextField();
@@ -83,6 +84,7 @@ final class ModelForm {
     ModelForm(Engine engine, boolean training, Window window, StringProperty pythonPath, ModelLibrary library) {
         this.engine = engine;
         this.training = training;
+        measurements.setSelected(true);
         this.window = window;
         this.library = library;
         Channels.useSwatches(primary);
@@ -188,10 +190,10 @@ final class ModelForm {
                 add(parameters, "Spot marker radius (image pixels)", radius);
             } else {
                 if (engine != Engine.CELLSAM)
-                    add(parameters, "Cell expansion (image pixels)", expansion);
+                    add(parameters, "Cell expansion (µm)", expansion);
                 add(parameters, null, annotations);
-                add(parameters, null, measurements);
             }
+            add(parameters, null, measurements);
             if (engine == Engine.SPOTIFLOW)
                 excludeBorder.setText("Exclude peaks near crop edges");
             add(parameters, null, excludeBorder);
@@ -431,7 +433,7 @@ final class ModelForm {
             setValue(distance, settings.minDistance());
             if (engine == Engine.SPOTIFLOW)
                 setValue(radius, settings.spotRadius());
-            setValue(expansion, settings.expansion());
+            setExpansion(settings.expansion(), settings.expansionUnit());
             if (settings.excludeBorder() != null)
                 excludeBorder.setSelected(settings.excludeBorder());
             if (settings.annotations() != null)
@@ -617,6 +619,23 @@ final class ModelForm {
         grid.addRow(row, label, control);
     }
 
+    void updateCalibration(qupath.lib.images.servers.PixelCalibration calibration) {
+        referenceCalibration = calibration;
+    }
+
+    private void setExpansion(Double value, String unit) {
+        if (value == null) return;
+        expansion.setPromptText("");
+        if (value <= 0 || "um".equals(unit)) {
+            expansion.setText(Double.toString(value));
+        } else if (referenceCalibration != null && referenceCalibration.hasPixelSizeMicrons()) {
+            expansion.setText(Double.toString(value * referenceCalibration.getAveragedPixelSizeMicrons()));
+        } else {
+            expansion.clear();
+            expansion.setPromptText("Legacy " + value + " px · enter µm after calibration");
+        }
+    }
+
     void restorePrediction(Prediction.Settings s) {
         selectModel(s.model());
         python.setText(s.python() == null ? "" : s.python());
@@ -630,7 +649,7 @@ final class ModelForm {
         flow.setText(Double.toString(s.flowThreshold()));
         distance.setText(Integer.toString(s.minDistance()));
         radius.setText(Double.toString(s.spotRadius()));
-        expansion.setText(Double.toString(s.expansion()));
+        setExpansion(s.expansion(), s.expansionUnit());
         mean.setText(Integer.toString(s.mean()));
         gaussian.setText(Double.toString(s.gaussian()));
         nms.setText(s.nms() == null ? "" : s.nms().toString());
@@ -658,7 +677,7 @@ final class ModelForm {
                 spot ? 0 : decimal(gaussian, "Gaussian blur", 0, 99),
                 annotations.isSelected(), excludeBorder.isSelected(), measurements.isSelected(), replaceSpots.isSelected(),
                 engine == Engine.STARDIST && !nms.getText().isBlank() ? decimal(nms, "Overlap threshold", 0, 1) : null,
-                cells, pixelSize());
+                cells, pixelSize(), "um");
     }
 
     Training.Settings training(Path projectFolder) {

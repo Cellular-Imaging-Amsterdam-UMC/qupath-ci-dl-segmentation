@@ -19,7 +19,7 @@ import java.util.function.BooleanSupplier;
 public final class WorkflowSegmentation {
     public static JsonObject configure(QuPathGUI gui, ImageData<BufferedImage> image, JsonObject previous) {
         var gson = new Gson();
-        var saved = previous.isEmpty() ? null : gson.fromJson(previous, Prediction.Settings.class);
+        var saved = previous.isEmpty() ? null : settings(previous);
         var result = Workspace.workflow(gui, image, saved);
         return result == null ? null : gson.toJsonTree(result).getAsJsonObject();
     }
@@ -28,7 +28,16 @@ public final class WorkflowSegmentation {
             List<ProjectImageEntry<BufferedImage>> images, JsonObject settings, Path folder,
             BooleanSupplier cancelled, BiConsumer<Double, String> progress) throws Exception {
         if (settings.isEmpty()) throw new IllegalArgumentException("Configure the segmentation step before running.");
-        var s = new Gson().fromJson(settings, Prediction.Settings.class);
+        var s = settings(settings);
+        if (s.expansion() > 0 && !s.annotations()) {
+            for (var entry : images) {
+                if (cancelled.getAsBoolean()) throw new CancellationException();
+                var metadata = entry.readImageData();
+                try (var server = metadata.getServer()) {
+                    ExpansionCalibration.validate(server.getPixelCalibration(), entry.getImageName());
+                }
+            }
+        }
         for (int i = 0; i < images.size(); i++) {
             if (cancelled.getAsBoolean()) throw new CancellationException();
             var entry = images.get(i);
@@ -52,7 +61,7 @@ public final class WorkflowSegmentation {
                     hierarchy.addObject(parent);
                     areas = List.of(new Prediction.Region(parent, roi));
                 }
-                Prediction.run(job, data, areas, s);
+                Prediction.run(job, data, areas, s, folder.getFileName().toString());
                 if (cancelled.getAsBoolean()) throw new CancellationException();
                 var path = new java.util.concurrent.FutureTask<>(() -> {
                     if (gui.getProject() != project || cancelled.getAsBoolean()) throw new CancellationException();
@@ -67,6 +76,12 @@ public final class WorkflowSegmentation {
             progress.accept((double)(i + 1) / images.size(), entry.getImageName() + " · Saved");
         }
         return images;
+    }
+
+    private static Prediction.Settings settings(JsonObject config) {
+        var values = config.deepCopy();
+        if (!values.has("measurements")) values.addProperty("measurements", true);
+        return new Gson().fromJson(values, Prediction.Settings.class);
     }
 
     private WorkflowSegmentation() {}

@@ -31,6 +31,7 @@ final class PresetEditor {
     private final TextField flow = number();
     private final TextField nms = number();
     private final TextField expansion = number();
+    private String legacyExpansion;
     private final TextField mean = number();
     private final TextField blur = number();
     private final TextField peak = number();
@@ -176,11 +177,18 @@ final class PresetEditor {
                 add(grid, "Spot marker radius", radius);
                 add(grid, "Replace previous spots", replace);
             } else {
-                if (engine != Engine.CELLSAM)
-                    add(grid, "Cell expansion", expansion);
+                if (engine != Engine.CELLSAM) {
+                    add(grid, "Cell expansion (µm)", expansion);
+                    if (legacyExpansion != null)
+                        for (var node : grid.getChildren())
+                            if (node instanceof Label label && label.getLabelFor() == expansion)
+                                label.textProperty().bind(javafx.beans.binding.Bindings.when(
+                                        expansion.textProperty().isEqualTo(legacyExpansion))
+                                        .then("Cell expansion (legacy pixels)").otherwise("Cell expansion (µm)"));
+                }
                 add(grid, "Create annotations", annotations);
-                add(grid, "Measurements", measurements);
             }
+            add(grid, "Measurements", measurements);
             add(grid, "Exclude edge objects", border);
         }
         return grid;
@@ -211,10 +219,10 @@ final class PresetEditor {
                 spot ? null : integer(mean, "Mean filter radius", 0, 99), spot ? null : decimal(blur, "Gaussian sigma", 0, 99),
                 !trainingMode && spot ? integer(peak, "Minimum peak distance", 1, 1024) : null,
                 !trainingMode && spot ? decimal(radius, "Spot marker radius", 0.25, 100) : null,
-                !trainingMode && !spot && engine != Engine.CELLSAM ? decimal(expansion, "Cell expansion", 0, 1000) : null,
+                !trainingMode && !spot && engine != Engine.CELLSAM ? decimal(expansion, "Cell expansion (µm)", 0, 1000) : null,
                 trainingMode ? null : state(border), trainingMode || spot ? null : state(annotations),
-                trainingMode || spot ? null : state(measurements), !trainingMode && spot ? state(replace) : null,
-                deviceName, training);
+                trainingMode ? null : state(measurements), !trainingMode && spot ? state(replace) : null,
+                deviceName, training, expansion.getText().equals(legacyExpansion) ? "px" : "um");
     }
 
     private Integer trainingCrop(Engine engine) {
@@ -231,6 +239,11 @@ final class PresetEditor {
         set(flow, saved.flow());
         set(nms, saved.nms());
         set(expansion, saved.expansion());
+        if (saved.expansion() != null && saved.expansion() > 0 && !"um".equals(saved.expansionUnit())) {
+            legacyExpansion = expansion.getText();
+            expansion.setTooltip(new javafx.scene.control.Tooltip(
+                    "This saved value is in legacy image pixels. Enter a new value to store micrometers."));
+        }
         set(mean, saved.mean());
         set(blur, saved.gaussian());
         set(peak, saved.minDistance());

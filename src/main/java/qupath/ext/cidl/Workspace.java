@@ -431,7 +431,10 @@ final class Workspace {
         if (workflowImage != null) {
             context.setText("Workflow settings · Area annotations or the first image plane");
             var channels = Channels.choices(workflowImage.getServer());
-            forms.values().forEach(form -> form.updateChannels(channels));
+            forms.values().forEach(form -> {
+                form.updateChannels(channels);
+                form.updateCalibration(workflowImage.getServer().getPixelCalibration());
+            });
             return;
         }
         var data = qupath.getImageData();
@@ -485,6 +488,7 @@ final class Workspace {
         }
         for (var form : forms.values()) {
             form.updateChannels(channels);
+            form.updateCalibration(data == null ? null : data.getServer().getPixelCalibration());
             if (training)
                 form.setTrainingImagesSelected(!selected.isEmpty());
         }

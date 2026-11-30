@@ -106,3 +106,16 @@ GPL-3.0-or-later. See [LICENSE](LICENSE) and [THIRD-PARTY-NOTICES.txt](THIRD-PAR
 CI Workflow uses the extension's processing settings and runs the step on the
 complete set of images routed to it. Install the workflow extension alongside
 this build to use the step. [CI Workflow](https://github.com/Cellular-Imaging-Amsterdam-UMC/qupath-ci-workflow)
+
+## Measurements and cell expansion
+
+Every prediction method adds shape and intensity measurements by default.
+Spotiflow also preserves its spot probability and counts.
+
+Cell expansion uses micrometers with the X and Y pixel sizes applied
+separately. Before an expansion run, both axes must be calibrated and
+within 0.001–2.0 µm per pixel. A workflow preflights the entire image set
+before starting model inference. Correct metadata in **CI Tools → Calibration**.
+Stored presets and workflow settings that predate physical expansion retain
+their legacy pixel values. Editing a workflow step in a calibrated image
+converts its stored legacy value for display in micrometers.
