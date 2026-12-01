@@ -22,7 +22,12 @@ public final class CiDeepLearningExtension implements QuPathExtension {
         var library = new ModelLibrary(qupath);
         var microSam = new MicroSamTool(qupath, ModelForm.pythonPreference("microsam"));
         var menu = CiUi.menuGroup("CI Deep Learning Segmentation");
-        menu.setGraphic(WindowIcon.view(16));
+        var menuIcon = new javafx.scene.image.ImageView(new javafx.scene.image.Image(
+                CiDeepLearningExtension.class.getResourceAsStream("workflow-step.png")));
+        menuIcon.setFitWidth(16);
+        menuIcon.setFitHeight(16);
+        menuIcon.setPreserveRatio(true);
+        menu.setGraphic(menuIcon);
         var predict = CiUi.item("Prediction…");
         var train = CiUi.item("Training…");
         predict.setOnAction(event -> {

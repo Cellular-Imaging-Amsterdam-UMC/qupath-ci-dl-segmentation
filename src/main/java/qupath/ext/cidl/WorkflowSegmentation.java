@@ -47,7 +47,7 @@ public final class WorkflowSegmentation {
             if (cancelled.getAsBoolean()) throw new CancellationException();
             var entry = images.get(i);
             final int index = i;
-            var job = new Job(message -> progress.accept((double)index / images.size(), entry.getImageName() + " · " + message));
+            var job = new Job(message -> progress.accept((double)index / images.size(), entry.getImageName() + " · " + message), gui == null);
             var monitor = Thread.ofVirtual().start(() -> {
                 try {
                     while (!cancelled.getAsBoolean()) Thread.sleep(100);
@@ -69,11 +69,11 @@ public final class WorkflowSegmentation {
                 Prediction.run(job, data, areas, s, folder.getFileName().toString());
                 if (cancelled.getAsBoolean()) throw new CancellationException();
                 var path = new java.util.concurrent.FutureTask<>(() -> {
-                    if (gui.getProject() != project || cancelled.getAsBoolean()) throw new CancellationException();
+                    if (cancelled.getAsBoolean() || gui != null && gui.getProject() != project) throw new CancellationException();
                     entry.saveImageData(data);
                     return null;
                 });
-                javafx.application.Platform.runLater(path);
+                if (gui == null) path.run(); else javafx.application.Platform.runLater(path);
                 path.get();
             } finally {
                 monitor.interrupt();

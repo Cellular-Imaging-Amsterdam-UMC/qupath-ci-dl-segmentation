@@ -17,11 +17,15 @@ import java.util.function.Consumer;
 
 final class Job {
     private final Consumer<String> output;
+    private final boolean headless;
     private volatile boolean cancelled;
     private Process process;
 
-    Job(Consumer<String> output) {
+    Job(Consumer<String> output) { this(output, false); }
+
+    Job(Consumer<String> output, boolean headless) {
         this.output = output;
+        this.headless = headless;
     }
 
     void log(String line) {
@@ -120,7 +124,7 @@ final class Job {
             operation.run();
             return null;
         });
-        Platform.runLater(result);
+        if (headless) result.run(); else Platform.runLater(result);
         try {
             result.get();
         } catch (java.util.concurrent.ExecutionException e) {
