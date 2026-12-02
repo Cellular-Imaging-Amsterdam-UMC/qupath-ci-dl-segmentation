@@ -34,7 +34,14 @@ final class Prediction {
                     double downsample, double diameter, Double threshold, double flowThreshold,
                     int minDistance, double spotRadius, double expansion, int mean, double gaussian,
                     boolean annotations, boolean excludeBorder, boolean measurements, boolean replaceSpots,
-                    Double nms, boolean cells, double pixelSize, String expansionUnit) {}
+                    Double nms, boolean cells, double pixelSize, String expansionUnit) {
+        Settings withLocalModel() {
+            var local = engine.requireLocalModel(model, false);
+            return new Settings(engine, python, local, device, channels, downsample, diameter, threshold,
+                    flowThreshold, minDistance, spotRadius, expansion, mean, gaussian, annotations, excludeBorder,
+                    measurements, replaceSpots, nms, cells, pixelSize, expansionUnit);
+        }
+    }
     private record Export(PatchIO.Patch patch, RegionRequest request, Path output) {}
 
     static void run(Job job, ImageData<BufferedImage> image, List<Region> regions, Settings s) throws Exception {
@@ -83,6 +90,7 @@ final class Prediction {
     static List<List<PathObject>> compute(Job job, ImageData<BufferedImage> image, List<Region> regions, Settings s)
             throws Exception {
         validateExpansion(image, s);
+        s = s.withLocalModel();
         var channels = s.channels().resolve(image.getServer());
         var results = s.engine() == Engine.STARDIST_QP ? starDist(job, image, regions, s, channels.getFirst())
                 : runPython(job, image, regions, s, channels);

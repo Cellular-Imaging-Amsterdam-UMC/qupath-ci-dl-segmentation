@@ -86,6 +86,7 @@ final class Training {
     }
 
     static void run(Job job, List<Source> sources, Settings s) throws Exception {
+        var localModel = s.engine().requireLocalModel(s.model(), true);
         if (Files.exists(s.output()))
             throw new IllegalArgumentException("A model already exists at " + s.output() + ". Choose a new model name.");
         var patches = new ArrayList<PatchIO.Patch>();
@@ -118,7 +119,7 @@ final class Training {
                 var config = new LinkedHashMap<String, Object>();
                 config.put("task", "train");
                 config.put("engine", s.engine().id);
-                config.put("model", s.model());
+                config.put("model", localModel);
                 config.put("device", s.device());
                 config.put("patches", patches);
                 var artifact = staging.resolve("artifact");

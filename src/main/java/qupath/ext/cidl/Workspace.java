@@ -122,6 +122,7 @@ final class Workspace {
     private double expandedHeight;
     private boolean expandedMaximized;
     private double compactChrome;
+    private final ModelLibrary modelLibrary;
 
     Workspace(QuPathGUI qupath, boolean training, Map<Engine, StringProperty> pythonPaths,
               ModelLibrary library, MicroSamTool microSam) {
@@ -131,6 +132,7 @@ final class Workspace {
     private Workspace(QuPathGUI qupath, boolean training, Map<Engine, StringProperty> pythonPaths,
               ModelLibrary library, MicroSamTool microSam, javafx.stage.Window owner, ImageData<BufferedImage> workflowImage) {
         this.qupath = qupath;
+        this.modelLibrary = library;
         this.workflowImage = workflowImage;
         this.training = training;
         this.loss = training ? new LossChart() : null;
@@ -153,6 +155,8 @@ final class Workspace {
         context.setWrapText(true);
         var headingText = new VBox(4, title, context);
         var header = new HBox(10, WindowIcon.view(32), headingText);
+        var localModels = CiUi.menu("Choose local model…");
+        localModels.setId("ci-dl-load-local-model");
         HBox.setHgrow(headingText, Priority.ALWAYS);
         header.setAlignment(Pos.CENTER_LEFT);
         header.getStyleClass().add("workspace-header");
@@ -167,7 +171,15 @@ final class Workspace {
             tab.setUserData(engine);
             tabs.getTabs().add(tab);
             forms.put(engine, form);
+            var item = CiUi.item(engine.title);
+            item.setOnAction(event -> {
+                form.browseLocalModel();
+                refreshModels();
+                if (!tab.isDisable()) tabs.getSelectionModel().select(tab);
+            });
+            localModels.getItems().add(item);
         }
+        header.getChildren().add(localModels);
         tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
         tabs.setMinHeight(160);
         VBox.setVgrow(tabs, Priority.ALWAYS);
@@ -241,7 +253,9 @@ final class Workspace {
         run.getStyleClass().add("primary");
         run.setOnAction(event -> start());
         if (comparison != null)
-            comparison.busyProperty().addListener((obs, before, busy) -> run.setDisable(busy || active != null));
+            comparison.busyProperty().addListener((obs, before, busy) -> refreshRunAvailability());
+        tabs.getSelectionModel().selectedItemProperty().addListener((obs, before, after) -> refreshRunAvailability());
+        forms.values().forEach(form -> form.modelProperty().addListener((obs, before, after) -> refreshModels()));
         cancel.setDisable(true);
         cancel.setOnAction(event -> {
             if (active != null) {
@@ -303,9 +317,11 @@ final class Workspace {
         var workspace = new Workspace(gui, false, paths, new ModelLibrary(gui), null, owner, image);
         if (saved != null) {
             var engine = saved.engine();
+            workspace.forms.get(engine).restorePrediction(saved);
+            workspace.refreshModels();
             workspace.tabs.getTabs().stream().filter(tab -> tab.getUserData() == engine)
                     .findFirst().ifPresent(workspace.tabs.getSelectionModel()::select);
-            workspace.forms.get(engine).restorePrediction(saved);
+            workspace.refreshRunAvailability();
         }
         workspace.stage.showAndWait();
         return workspace.workflowResult;
@@ -322,6 +338,7 @@ final class Workspace {
 
     void show() {
         updateContext();
+        refreshModels();
         stage.show();
         stage.toFront();
     }
@@ -435,6 +452,7 @@ final class Workspace {
                 form.updateChannels(channels);
                 form.updateCalibration(workflowImage.getServer().getPixelCalibration());
             });
+            refreshModels();
             return;
         }
         var data = qupath.getImageData();
@@ -459,7 +477,7 @@ final class Workspace {
             addClasses.setDisable(active != null || project == null);
             addTraining.setDisable(active != null || data == null);
             addValidation.setDisable(active != null || data == null);
-            run.setDisable(active != null || selected.isEmpty());
+            refreshRunAvailability();
             observeRectangleHierarchy();
 
             Map<ProjectImageEntry<BufferedImage>, ImageData<BufferedImage>> open =
@@ -622,8 +640,34 @@ final class Workspace {
     }
 
     private ModelForm activeForm() {
-        var engine = (Engine) tabs.getSelectionModel().getSelectedItem().getUserData();
-        return forms.get(engine);
+        var tab = tabs.getSelectionModel().getSelectedItem();
+        return tab == null ? null : forms.get((Engine) tab.getUserData());
+    }
+
+    private void refreshModels() {
+        var registered = modelLibrary == null ? List.<ModelLibrary.Choice>of() : modelLibrary.snapshot(false).models();
+        for (var tab : tabs.getTabs()) {
+            var engine = (Engine) tab.getUserData();
+            boolean available = forms.get(engine).modelProblem() == null
+                    || engine.modelPresets(training).stream().anyMatch(name -> engine.available(name, training))
+                    || registered.stream().anyMatch(choice -> choice.entry().engine() == engine &&
+                            modelLibrary.available(choice, training));
+            tab.setDisable(!available);
+            tab.setTooltip(available ? null : new Tooltip("Missing " + engine.title + " model files."));
+        }
+        var selectedTab = tabs.getSelectionModel().getSelectedItem();
+        if (selectedTab == null || selectedTab.isDisable())
+            tabs.getTabs().stream().filter(tab -> !tab.isDisable()).findFirst().ifPresent(tabs.getSelectionModel()::select);
+        refreshRunAvailability();
+    }
+
+    private void refreshRunAvailability() {
+        var form = activeForm();
+        var problem = form == null ? "Choose a locally installed model." : form.modelProblem();
+        run.setDisable(active != null || (comparison != null && comparison.busyProperty().get())
+                || (training && selected.isEmpty()) || problem != null);
+        run.setTooltip(problem == null ? null : new Tooltip(problem));
+        if (comparisonPane != null) comparisonPane.setDisable(active != null || problem != null);
     }
 
     private Map<ProjectImageEntry<BufferedImage>, ImageData<BufferedImage>> openImages() {
@@ -649,6 +693,8 @@ final class Workspace {
     private void start() {
         if (active != null)
             return;
+        refreshRunAvailability();
+        if (run.isDisabled()) return;
         var form = activeForm();
         var engine = form.engine;
         try {
@@ -739,9 +785,7 @@ final class Workspace {
                 if (loss != null)
                     loss.finish();
                 active = null;
-                run.setDisable(false);
-                if (comparisonPane != null)
-                    comparisonPane.setDisable(false);
+                refreshRunAvailability();
                 tabs.setDisable(false);
                 cancel.setDisable(true);
                 status.setText(finalOutcome);

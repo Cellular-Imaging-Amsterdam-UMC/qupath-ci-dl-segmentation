@@ -93,6 +93,9 @@ final class ModelForm {
         if (engine.usesPython(training))
             python.textProperty().bindBidirectional(pythonPath);
         selectModel(engine.defaultModel(training));
+        if (modelProblem() != null)
+            engine.modelPresets(training).stream().filter(choice -> engine.available(choice, training)).findFirst()
+                    .ifPresent(choice -> selectModel(engine.modelChoice(choice, training)));
         device.getItems().setAll("Auto", "CPU", "CUDA");
         device.getSelectionModel().selectFirst();
         secondary.getItems().add(Channels.NONE);
@@ -312,6 +315,13 @@ final class ModelForm {
                 item.setOnAction(event -> selectModel(engine.modelChoice(preset, training)));
                 menu.getItems().add(item);
             }
+            menu.showingProperty().addListener((obs, before, showing) -> {
+                if (!showing) return;
+                for (var item : menu.getItems()) {
+                    if (presets.contains(item.getText()))
+                        item.setDisable(!engine.available(item.getText(), training));
+                }
+            });
             if (library != null) {
                 var fixed = List.copyOf(menu.getItems());
                 menu.setOnShowing(event -> populatePresets(menu, fixed));
@@ -719,22 +729,23 @@ final class ModelForm {
     }
 
     private String resolvedModel() {
-        var value = model.get().strip();
-        if (value.isEmpty()) {
-            if (canTrainFromScratch())
-                return "";
-            throw new IllegalArgumentException("Choose a " + engine.title + " model.");
+        return engine.requireLocalModel(model.get(), training);
+    }
+
+    javafx.beans.property.ReadOnlyStringProperty modelProperty() { return model; }
+
+    String modelProblem() {
+        try {
+            resolvedModel();
+            return null;
+        } catch (IllegalArgumentException error) {
+            return error.getMessage();
         }
-        if (engine.modelPresets(training).contains(value))
-            value = engine.modelChoice(value, training);
-        var path = Path.of(value);
-        if (engine == Engine.STARDIST_QP && !training && !Files.isRegularFile(path))
-            throw new IllegalArgumentException("Choose a local StarDist-QP model file.");
-        if (Files.exists(path))
-            return path.toAbsolutePath().normalize().toString();
-        if (path.isAbsolute() || path.getNameCount() > 1 || value.contains("\\") || value.contains("/"))
-            throw new IllegalArgumentException("The selected model path does not exist.");
-        return value;
+    }
+
+    void browseLocalModel() {
+        if (engine.browsesFolders(training)) browseModelFolder();
+        else browseModelFile();
     }
 
     private String device() {

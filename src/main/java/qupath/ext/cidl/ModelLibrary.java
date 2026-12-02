@@ -224,35 +224,12 @@ final class ModelLibrary {
     }
 
     boolean available(Choice choice, boolean training) {
-        var location = resolve(choice, training);
-        var engine = choice.entry().engine();
-        if (training && engine == Engine.CELLSAM)
+        try {
+            var engine = choice.entry().engine();
+            return !(training && engine == Engine.CELLSAM) && engine.available(resolve(choice, training), training);
+        } catch (IllegalArgumentException error) {
             return false;
-        if (location.isBlank())
-            return training && engine != Engine.CELLPOSE_SAM;
-        var path = Path.of(location);
-        if (engine == Engine.SPOTIFLOW)
-            return engine.modelPresets(training).contains(location) || Files.isRegularFile(path.resolve("config.yaml"))
-                    && Files.isRegularFile(path.resolve("best.pt"));
-        if (engine == Engine.STARDIST || engine == Engine.STARDIST_QP && training) {
-            if (!Files.isRegularFile(path.resolve("config.json")))
-                return false;
-            try (var children = Files.newDirectoryStream(path, "*.pt")) {
-                return children.iterator().hasNext();
-            } catch (IOException e) {
-                return false;
-            }
         }
-        if (Files.isRegularFile(path)) {
-            var name = path.getFileName().toString().toLowerCase(java.util.Locale.ROOT);
-            return switch (engine) {
-                case STARDIST_QP -> name.endsWith(".pb") || name.endsWith(".onnx");
-                case CELLSAM, INSTANSEG -> name.endsWith(".pt") || name.endsWith(".pth");
-                default -> true;
-            };
-        }
-        return engine == Engine.INSTANSEG ? !training && Files.isRegularFile(path.resolve("instanseg.pt"))
-                : engine != Engine.STARDIST_QP && engine.modelPresets(training).contains(location);
     }
 
     static synchronized void change(Path file, String id, UnaryOperator<Entry> update) throws IOException {

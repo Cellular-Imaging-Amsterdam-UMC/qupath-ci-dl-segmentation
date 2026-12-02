@@ -54,6 +54,7 @@ final class MicroSamTool {
     private final StringProperty python;
     private final BooleanProperty enabled = new SimpleBooleanProperty(false);
     private final ObjectProperty<Model> model = new SimpleObjectProperty<>();
+    private final javafx.beans.property.BooleanProperty modelAvailable = new javafx.beans.property.SimpleBooleanProperty();
     private final Path modelFolder;
     private final ArrayDeque<Request> pending = new ArrayDeque<>();
     private final EventHandler<MouseEvent> clickHandler = this::clicked;
@@ -79,8 +80,12 @@ final class MicroSamTool {
             base = Path.of(System.getenv("QUPATH_BASE"), "models", "microsam").toString();
         modelFolder = base == null || base.isBlank() ? null : Path.of(base);
         model.set(preset(BASE_MODEL, "Light microscopy · ViT-B"));
+        refreshModelAvailability();
         enabled.addListener((obs, before, on) -> {
-            if (on)
+            if (on && !refreshModelAvailability()) {
+                enabled.set(false);
+                status.setText("Missing µSAM model. Choose a downloaded checkpoint.");
+            } else if (on)
                 attach();
             else
                 detach();
@@ -90,7 +95,13 @@ final class MicroSamTool {
             updateChannels();
         });
         qupath.getStage().addEventHandler(javafx.stage.WindowEvent.WINDOW_HIDING, event -> enabled.set(false));
-        model.addListener((obs, before, after) -> restart());
+        model.addListener((obs, before, after) -> {
+            if (refreshModelAvailability()) restart();
+            else {
+                enabled.set(false);
+                status.setText("Missing µSAM model. Choose a downloaded checkpoint.");
+            }
+        });
         python.addListener((obs, before, after) -> restart());
         channel.valueProperty().addListener((obs, before, after) -> scheduleWarmup());
         color.selectedProperty().addListener((obs, before, after) -> scheduleWarmup());
@@ -99,6 +110,7 @@ final class MicroSamTool {
     ToggleButton toggle() {
         var toggle = CiUi.toggle("µSAM", MethodIcons.microSam(15));
         toggle.setTooltip(new Tooltip("Turn quick annotation on or off"));
+        toggle.disableProperty().bind(modelAvailable.not());
         toggle.selectedProperty().bindBidirectional(enabled);
         toggle.setOnAction(event -> {
             if (enabled.get())
@@ -111,6 +123,8 @@ final class MicroSamTool {
         if (stage == null)
             buildWindow();
         updateChannels();
+        if (model.get().path().isBlank()) model.set(preset(model.get().type(), model.get().name()));
+        if (!refreshModelAvailability()) status.setText("Missing µSAM model. Choose a downloaded checkpoint.");
         stage.show();
         stage.toFront();
     }
@@ -123,6 +137,7 @@ final class MicroSamTool {
         WindowIcon.apply(stage);
         var turnOn = new ToggleButton();
         turnOn.setId("ci-microsam-enabled");
+        turnOn.disableProperty().bind(modelAvailable.not());
         turnOn.selectedProperty().bindBidirectional(enabled);
         turnOn.textProperty().bind(Bindings.when(enabled).then("Disable µSAM").otherwise("Enable µSAM"));
         var hint = new Label("Alt-click an object to add its outline as an annotation.");
@@ -202,6 +217,8 @@ final class MicroSamTool {
         var presets = CiUi.menu("Presets", null, base, tiny);
         presets.setOnShowing(event -> {
             presets.getItems().setAll(base, tiny);
+            base.setDisable(preset(BASE_MODEL, "Light microscopy · ViT-B").path().isBlank());
+            tiny.setDisable(preset(TINY_MODEL, "Light microscopy · ViT-Tiny").path().isBlank());
             if (modelFolder == null || !Files.isDirectory(modelFolder))
                 return;
             try (var files = Files.list(modelFolder)) {
@@ -228,13 +245,27 @@ final class MicroSamTool {
 
     private MenuItem presetItem(String type, String name) {
         var item = CiUi.item(name);
+        item.setDisable(preset(type, name).path().isBlank());
         item.setOnAction(event -> model.set(preset(type, name)));
         return item;
     }
 
     private Model preset(String type, String name) {
         var local = modelFolder == null ? null : modelFolder.resolve(type + ".pt");
-        return new Model(type, local != null && Files.isRegularFile(local) ? local.toAbsolutePath().toString() : "", name);
+        if (!Engine.nonEmpty(local)) {
+            var cache = System.getenv("MICROSAM_CACHEDIR");
+            var home = Path.of(System.getProperty("user.home"));
+            local = (cache == null || cache.isBlank() ? home.resolve(".cache/micro_sam") : Path.of(cache))
+                    .resolve("models").resolve(type);
+        }
+        return new Model(type, Engine.nonEmpty(local) ? local.toAbsolutePath().toString() : "", name);
+    }
+
+    private boolean refreshModelAvailability() {
+        var selected = model.get();
+        boolean available = selected != null && !selected.path().isBlank() && Engine.nonEmpty(Path.of(selected.path()));
+        modelAvailable.set(available);
+        return available;
     }
 
     private void browseCheckpoint(Path checkpoint) {
@@ -407,6 +438,11 @@ final class MicroSamTool {
         var click = pending.pollFirst();
         if (click == null)
             return;
+        if (!refreshModelAvailability()) {
+            enabled.set(false);
+            status.setText("Missing µSAM model. Choose a downloaded checkpoint.");
+            return;
+        }
         if (session == null) {
             var executable = python.get().strip();
             session = new MicroSamSession(executable.isBlank() ? "python" : executable);

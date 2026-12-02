@@ -17,6 +17,10 @@ import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 
 public final class WorkflowSegmentation {
+    public static void validateRunSettings(JsonObject config) {
+        if (!config.isEmpty()) settings(config).withLocalModel();
+    }
+
     public static JsonObject configure(QuPathGUI gui, ImageData<BufferedImage> image, JsonObject previous) {
         return configure(gui, gui.getStage(), image, previous);
     }
@@ -33,7 +37,7 @@ public final class WorkflowSegmentation {
             List<ProjectImageEntry<BufferedImage>> images, JsonObject settings, Path folder,
             BooleanSupplier cancelled, BiConsumer<Double, String> progress) throws Exception {
         if (settings.isEmpty()) throw new IllegalArgumentException("Configure the segmentation step before running.");
-        var s = settings(settings);
+        var s = settings(settings).withLocalModel();
         if (s.expansion() > 0 && !s.annotations()) {
             for (var entry : images) {
                 if (cancelled.getAsBoolean()) throw new CancellationException();
