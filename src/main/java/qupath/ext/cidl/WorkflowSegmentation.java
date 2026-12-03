@@ -11,12 +11,39 @@ import qupath.lib.roi.ROIs;
 
 import java.awt.image.BufferedImage;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 
 public final class WorkflowSegmentation {
+    /** Whole-image mode uses every Z/T plane; annotation mode honors each saved ROI's plane. */
+    static List<Prediction.Region> workflowRegions(ImageData<BufferedImage> data) {
+        var hierarchy = data.getHierarchy();
+        var areas = hierarchy.getAnnotationObjects().stream().filter(o -> o.hasROI() && o.getROI().isArea())
+                .filter(object -> !"Workflow segmentation region".equals(object.getName()))
+                .map(o -> new Prediction.Region(o, o.getROI())).toList();
+        if (!areas.isEmpty()) return areas;
+        var server = data.getServer();
+        var parents = new java.util.HashMap<ImagePlane, qupath.lib.objects.PathObject>();
+        hierarchy.getAnnotationObjects().stream().filter(object -> object.hasROI() && "Workflow segmentation region".equals(object.getName()))
+                .forEach(object -> parents.putIfAbsent(object.getROI().getImagePlane(), object));
+        var regions = new ArrayList<Prediction.Region>();
+        for (int t = 0; t < server.nTimepoints(); t++) for (int z = 0; z < server.nZSlices(); z++) {
+            var plane = ImagePlane.getPlane(z, t);
+            var parent = parents.computeIfAbsent(plane, key -> {
+                var roi = ROIs.createRectangleROI(0, 0, server.getWidth(), server.getHeight(), key);
+                var object = PathObjects.createAnnotationObject(roi);
+                object.setName("Workflow segmentation region");
+                hierarchy.addObject(object);
+                return object;
+            });
+            regions.add(new Prediction.Region(parent, parent.getROI()));
+        }
+        return List.copyOf(regions);
+    }
+
     public static void validateRunSettings(JsonObject config) {
         if (config.isEmpty()) return;
         var saved = settings(config);
@@ -67,16 +94,7 @@ public final class WorkflowSegmentation {
             });
             var data = entry.readImageData();
             try (var server = data.getServer()) {
-                var hierarchy = data.getHierarchy();
-                var areas = hierarchy.getAnnotationObjects().stream().filter(o -> o.hasROI() && o.getROI().isArea())
-                        .map(o -> new Prediction.Region(o, o.getROI())).toList();
-                if (areas.isEmpty()) {
-                    var roi = ROIs.createRectangleROI(0, 0, server.getWidth(), server.getHeight(), ImagePlane.getDefaultPlane());
-                    var parent = PathObjects.createAnnotationObject(roi);
-                    parent.setName("Workflow segmentation region");
-                    hierarchy.addObject(parent);
-                    areas = List.of(new Prediction.Region(parent, roi));
-                }
+                var areas = workflowRegions(data);
                 Prediction.run(job, data, areas, s, folder.getFileName().toString());
                 if (cancelled.getAsBoolean()) throw new CancellationException();
                 var path = new java.util.concurrent.FutureTask<>(() -> {

@@ -33,11 +33,15 @@ The extension recognizes `CELLPOSE_LOCAL_MODELS_PATH`, `STARDIST_LOCAL_MODELS_PA
 
 Choose a model with **Browse…** or **Presets**. In Prediction and Training, the model label shows a short name. Hover over it to see the full selection. Models that support training from scratch offer that option in **Presets**.
 
+Cellpose 3.x includes `yeast_PhC_cp3`, `yeast_BF_cp3`, `bact_phase_cp3` and `bact_fluor_cp3` in its standard presets. The preset is available when its local checkpoint is present.
+
 1. Open an image. Select one or more area annotations or TMA cores in the viewer.
 2. Open **Prediction**, choose a model tab, then set the model, channel, and downsample. Cellpose supports a built-in model name such as `cyto3` or a model file. Spotiflow supports a built-in 2D model name such as `general` or a model folder.
 3. Click **Run prediction**. Watch the log or click **Stop** to cancel. Completed results are added under the original regions.
 
 Cellpose and StarDist produce nucleus detections, expanded cells, or annotations depending on the selected settings. Spotiflow creates `Foci` detections with a probability measurement and adds `Foci: Count` to each parent. Cellpose and StarDist append results on rerun. Spotiflow can replace its own previous detections under the same parents.
+
+In CI Workflow, the segmentation step uses the Z and T coordinates of any saved area annotations. With no saved area annotations it processes the full image on each Z/T plane and adds results on those planes.
 
 Downsample applies to the XY resolution in the selected plane. A downsample of 2 uses half the native width and height. Model thresholds, peak distances, and diameters use the model input resolution. Cell expansion and spot-marker radius use the original image pixel coordinates. Cellpose and Spotiflow process each selected region's bounding crop and accept up to 16.8 megapixels per crop at the chosen downsample. Use smaller annotations or increase downsample for larger crops. StarDist-QP uses the QuPath engine's tile processing.
 

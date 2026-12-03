@@ -49,7 +49,8 @@ enum Engine {
 
     List<String> modelPresets(boolean training) {
         return switch (this) {
-            case CELLPOSE -> List.of("cyto3", "nuclei", "transformer_cp3");
+            case CELLPOSE -> List.of("cyto3", "nuclei", "transformer_cp3", "yeast_PhC_cp3", "yeast_BF_cp3",
+                    "bact_phase_cp3", "bact_fluor_cp3");
             case CELLPOSE_SAM -> List.of("cpsam_v2", "cpsam", "cpdino", "cpdino-vitb");
             case STARDIST -> List.of("SD_Nuclei_Versatile", "SD_Foci_Finn", "SD_Foci_Aggregates");
             case STARDIST_QP -> training ? STARDIST.modelPresets(true)

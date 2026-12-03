@@ -444,7 +444,7 @@ final class Workspace {
 
     private void updateContext() {
         if (workflowImage != null) {
-            context.setText("Workflow settings · Area annotations or the first image plane");
+            context.setText("Workflow settings · Area annotations or the full image at each Z and T");
             var channels = Channels.choices(workflowImage.getServer());
             forms.values().forEach(form -> {
                 form.updateChannels(channels);

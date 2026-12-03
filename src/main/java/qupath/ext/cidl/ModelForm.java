@@ -317,8 +317,9 @@ final class ModelForm {
             menu.showingProperty().addListener((obs, before, showing) -> {
                 if (!showing) return;
                 for (var item : menu.getItems()) {
-                    if (presets.contains(item.getText()))
-                        item.setDisable(!engine.available(item.getText(), training));
+                    var name = item.getText();
+                    if (name != null && presets.contains(name))
+                        item.setDisable(!engine.available(name, training));
                 }
             });
             if (library != null) {
