@@ -1,5 +1,7 @@
 # CI Deep Learning Segmentation for QuPath 0.7
 
+[QuPath CI catalog and documentation](https://cellular-imaging-amsterdam-umc.github.io/qupath-ci-catalog/)
+
 A Java extension with two English-language workspaces under **Extensions → CI Deep Learning Segmentation**. The layout follows the [CI Pixel Classifier](https://github.com/Cellular-Imaging-Amsterdam-UMC/qupath-ci-pixel-classifier). The workflows build on the [QuPath Day 3 lessons](https://github.com/Cellular-Imaging-Amsterdam-UMC/qp-lessons/tree/main/Day3).
 
 | Workspace | Tabs |
