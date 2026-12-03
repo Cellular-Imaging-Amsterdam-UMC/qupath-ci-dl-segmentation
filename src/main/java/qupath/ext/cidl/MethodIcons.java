@@ -4,10 +4,7 @@ import javafx.scene.Node;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.image.WritableImage;
-import javafx.scene.layout.StackPane;
 import javafx.scene.paint.Color;
-import javafx.scene.shape.Circle;
-import javafx.scene.shape.Ellipse;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -23,7 +20,6 @@ final class MethodIcons {
             case STARDIST, STARDIST_QP -> image("stardist.jpg", size);
             case INSTANSEG -> image("instanseg.png", size);
             case SPOTIFLOW -> image("spotiflow.png", size);
-            case CELLSAM -> cell(size);
         };
     }
 
@@ -71,16 +67,4 @@ final class MethodIcons {
         return Math.clamp((value - 1 + alpha) / alpha, 0, 1);
     }
 
-    private static Node cell(double size) {
-        var body = new Ellipse(size * .43, size * .38);
-        body.setRotate(-21);
-        body.setFill(Color.web("#206b78"));
-        body.setStroke(Color.web("#78dce5"));
-        var nucleus = new Circle(size * .145, Color.web("#e9a25e"));
-        var badge = new StackPane(body, nucleus);
-        badge.setPrefSize(size, size);
-        badge.setMaxSize(size, size);
-        return badge;
-    }
 }
-

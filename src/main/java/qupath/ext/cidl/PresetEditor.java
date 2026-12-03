@@ -60,11 +60,9 @@ final class PresetEditor {
         var name = new TextField(existing == null ? "" : existing.name());
         name.setPromptText("Preset name");
         var mode = new ComboBox<>(javafx.collections.FXCollections.observableArrayList("Prediction", "Training"));
-        if (engine == Engine.CELLSAM)
-            mode.getItems().remove("Training");
         mode.setValue(Boolean.TRUE.equals(fixedMode) || existing != null && fixedMode == null && existing.training()
                 ? "Training" : "Prediction");
-        mode.setDisable(fixedMode != null || engine == Engine.CELLSAM);
+        mode.setDisable(fixedMode != null);
         var scopes = new ComboBox<ModelLibrary.Scope>();
         scopes.getItems().setAll(library.writableScopes());
         scopes.setValue(model.scope() == ModelLibrary.Scope.BUILT_IN ? scopes.getItems().getFirst() : model.scope());
@@ -165,7 +163,7 @@ final class PresetEditor {
             if (engine == Engine.INSTANSEG)
                 add(grid, "Target", target);
             else
-                add(grid, engine == Engine.CELLSAM ? "Box confidence threshold" : "Probability threshold", threshold);
+                add(grid, "Probability threshold", threshold);
             if (engine.isCellpose()) {
                 add(grid, "Diameter", diameter);
                 add(grid, "Flow threshold", flow);
@@ -177,15 +175,13 @@ final class PresetEditor {
                 add(grid, "Spot marker radius", radius);
                 add(grid, "Replace previous spots", replace);
             } else {
-                if (engine != Engine.CELLSAM) {
-                    add(grid, "Cell expansion (µm)", expansion);
-                    if (legacyExpansion != null)
-                        for (var node : grid.getChildren())
-                            if (node instanceof Label label && label.getLabelFor() == expansion)
-                                label.textProperty().bind(javafx.beans.binding.Bindings.when(
-                                        expansion.textProperty().isEqualTo(legacyExpansion))
-                                        .then("Cell expansion (legacy pixels)").otherwise("Cell expansion (µm)"));
-                }
+                add(grid, "Cell expansion (µm)", expansion);
+                if (legacyExpansion != null)
+                    for (var node : grid.getChildren())
+                        if (node instanceof Label label && label.getLabelFor() == expansion)
+                            label.textProperty().bind(javafx.beans.binding.Bindings.when(
+                                    expansion.textProperty().isEqualTo(legacyExpansion))
+                                    .then("Cell expansion (legacy pixels)").otherwise("Cell expansion (µm)"));
                 add(grid, "Create annotations", annotations);
             }
             add(grid, "Measurements", measurements);
@@ -219,7 +215,7 @@ final class PresetEditor {
                 spot ? null : integer(mean, "Mean filter radius", 0, 99), spot ? null : decimal(blur, "Gaussian sigma", 0, 99),
                 !trainingMode && spot ? integer(peak, "Minimum peak distance", 1, 1024) : null,
                 !trainingMode && spot ? decimal(radius, "Spot marker radius", 0.25, 100) : null,
-                !trainingMode && !spot && engine != Engine.CELLSAM ? decimal(expansion, "Cell expansion (µm)", 0, 1000) : null,
+                !trainingMode && !spot ? decimal(expansion, "Cell expansion (µm)", 0, 1000) : null,
                 trainingMode ? null : state(border), trainingMode || spot ? null : state(annotations),
                 trainingMode ? null : state(measurements), !trainingMode && spot ? state(replace) : null,
                 deviceName, training, expansion.getText().equals(legacyExpansion) ? "px" : "um");

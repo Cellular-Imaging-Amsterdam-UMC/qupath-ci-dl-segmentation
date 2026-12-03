@@ -18,7 +18,11 @@ import java.util.function.BooleanSupplier;
 
 public final class WorkflowSegmentation {
     public static void validateRunSettings(JsonObject config) {
-        if (!config.isEmpty()) settings(config).withLocalModel();
+        if (config.isEmpty()) return;
+        var saved = settings(config);
+        if (saved.engine() == null)
+            throw new IllegalArgumentException("Choose a supported segmentation method in Settings.");
+        saved.withLocalModel();
     }
 
     public static JsonObject configure(QuPathGUI gui, ImageData<BufferedImage> image, JsonObject previous) {
@@ -29,7 +33,7 @@ public final class WorkflowSegmentation {
                                        ImageData<BufferedImage> image, JsonObject previous) {
         var gson = new Gson();
         var saved = previous.isEmpty() ? null : settings(previous);
-        var result = Workspace.workflow(gui, owner, image, saved);
+        var result = Workspace.workflow(gui, owner, image, saved != null && saved.engine() != null ? saved : null);
         return result == null ? null : gson.toJsonTree(result).getAsJsonObject();
     }
 
@@ -37,7 +41,10 @@ public final class WorkflowSegmentation {
             List<ProjectImageEntry<BufferedImage>> images, JsonObject settings, Path folder,
             BooleanSupplier cancelled, BiConsumer<Double, String> progress) throws Exception {
         if (settings.isEmpty()) throw new IllegalArgumentException("Configure the segmentation step before running.");
-        var s = settings(settings).withLocalModel();
+        var s = settings(settings);
+        if (s.engine() == null)
+            throw new IllegalArgumentException("Choose a supported segmentation method in Settings.");
+        s = s.withLocalModel();
         if (s.expansion() > 0 && !s.annotations()) {
             for (var entry : images) {
                 if (cancelled.getAsBoolean()) throw new CancellationException();

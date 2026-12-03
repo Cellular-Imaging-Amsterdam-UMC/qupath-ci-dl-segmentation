@@ -4,7 +4,7 @@ A Java extension with two English-language workspaces under **Extensions → CI 
 
 | Workspace | Tabs |
 | --- | --- |
-| Prediction | Cellpose 3.x, Cellpose-SAM 4+, StarDist, StarDist-QP, InstanSeg, Spotiflow, CellSAM |
+| Prediction | Cellpose 3.x, Cellpose-SAM 4+, StarDist, StarDist-QP, InstanSeg, Spotiflow |
 | Training | Cellpose 3.x, Cellpose-SAM 4+, StarDist, StarDist-QP, InstanSeg, Spotiflow |
 
 ## Install
@@ -80,16 +80,15 @@ Select a model and use **New preset…** to create named Prediction or Training 
 3. Click **Compare**. Drag the divider in the viewer or move the **A/B** slider to see A in teal and B in orange. You can also show both contours together or show only one model. **Clear preview** removes the temporary contours.
 4. Review object counts and runtime. For regions with reference annotations, scoring reports object F1 from single matches at IoU ≥ 0.5, missed and extra detections, and split and merge counts. Use test images held out from training.
 
-## µSAM annotation and CellSAM
+## µSAM annotation
 
 Install extra backends in the Python environment that QuPath uses:
 
 ```sh
-python -m pip install "micro-sam==1.8.14" "cellSAM @ git+https://github.com/vanvalenlab/cellSAM.git@362a8e521bcd7313d5cb280bcd4cfc12977c1e9f"
+python -m pip install "micro-sam==1.8.14"
 ```
 
 - **µSAM quick annotation.** Enable **µSAM** from the Training toolbar or open **µSAM annotation…** from the extension menu. Alt-click inside an object to add its outline directly as an editable QuPath area annotation. Each click starts a separate annotation on the active image plane. Choose an image channel or RGB. Use **Presets** to choose the light microscopy ViT-B or ViT-Tiny model. The portable bundle includes both checkpoints. **Browse…** opens other compatible µSAM checkpoints. When enabled, µSAM loads the model and prepares the area at the center of the viewer. Channel changes prepare the new input with the model already loaded. µSAM can reuse the most recent image-area embeddings when returning to a previous channel. Change the Python executable under **Advanced settings**.
-- **CellSAM.** The Prediction tab accepts `cellsam_general`, `cellsam_extra`, or a local CellSAM checkpoint through **Browse…**. Download the official 1.2 archive from [Van Valen Lab on Hugging Face](https://huggingface.co/vanvalenlab/cellsam) after accepting the model terms. Extract `cellsam_general.pt` and `cellsam_extra.pt` for offline prediction. In the portable bundle, place them in `models/cellsam/` to pick them up from Presets. [CellSAM backend and usage](https://github.com/vanvalenlab/cellSAM)
 
 ViT-Tiny requires [MobileSAM](https://github.com/ChaoningZhang/MobileSAM). Install it in the same Python environment with `python -m pip install "mobile-sam @ git+https://github.com/ChaoningZhang/MobileSAM.git@f706ad9c4eb7f219c00d9050e46328518ffb65d2"`. The light microscopy weights are listed in the [µSAM documentation](https://computational-cell-analytics.github.io/micro-sam/).
 

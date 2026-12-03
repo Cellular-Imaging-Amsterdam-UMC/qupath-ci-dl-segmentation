@@ -184,7 +184,7 @@ final class ModelForm {
             } else if (engine == Engine.INSTANSEG) {
                 add(parameters, "Segmentation target", target);
             } else {
-                add(parameters, engine == Engine.CELLSAM ? "Box confidence threshold" : "Probability threshold", threshold);
+                add(parameters, "Probability threshold", threshold);
                 if (engine == Engine.STARDIST)
                     add(parameters, "Overlap threshold (NMS)", nms);
             }
@@ -192,8 +192,7 @@ final class ModelForm {
                 add(parameters, "Minimum peak distance (model pixels)", distance);
                 add(parameters, "Spot marker radius (image pixels)", radius);
             } else {
-                if (engine != Engine.CELLSAM)
-                    add(parameters, "Cell expansion (µm)", expansion);
+                add(parameters, "Cell expansion (µm)", expansion);
                 add(parameters, null, annotations);
             }
             add(parameters, null, measurements);
@@ -522,7 +521,7 @@ final class ModelForm {
         var chooser = fileChooser("Choose " + engine.title + " model", model.get(), engine.modelDirectory(training));
         if (engine == Engine.STARDIST_QP && !training)
             chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("StarDist model", "*.pb", "*.onnx"));
-        if (engine == Engine.INSTANSEG || engine == Engine.CELLSAM)
+        if (engine == Engine.INSTANSEG)
             chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(engine.title + " checkpoint", "*.pt", "*.pth"));
         var selected = chooser.showOpenDialog(window);
         if (selected != null)
@@ -674,7 +673,7 @@ final class ModelForm {
     Prediction.Settings prediction() {
         boolean cell = engine.isCellpose();
         boolean spot = engine == Engine.SPOTIFLOW;
-        boolean cells = engine == Engine.CELLSAM || engine == Engine.INSTANSEG && "Cells".equals(target.getValue());
+        boolean cells = engine == Engine.INSTANSEG && "Cells".equals(target.getValue());
         Double prob = threshold.getText().isBlank() && engine != Engine.STARDIST_QP ? null
                 : decimal(threshold, "Threshold", cell ? -20 : 0, cell ? 20 : 1);
         return new Prediction.Settings(engine, executable(), resolvedModel(), device(), channels(),

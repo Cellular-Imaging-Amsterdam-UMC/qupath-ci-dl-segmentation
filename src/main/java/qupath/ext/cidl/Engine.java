@@ -14,8 +14,7 @@ enum Engine {
     STARDIST("Stardist", "stardist", "CI_DL_STARDIST_MODELS"),
     STARDIST_QP("Stardist-QP", "stardist-qp", "STARDIST_LOCAL_MODELS_PATH"),
     INSTANSEG("InstanSeg", "instanseg", "CI_DL_INSTANSEG_MODELS"),
-    SPOTIFLOW("Spotiflow", "spotiflow", "SPOTIFLOW_LOCAL_MODELS_PATH"),
-    CELLSAM("CellSAM", "cellsam", "CI_DL_CELLSAM_MODELS");
+    SPOTIFLOW("Spotiflow", "spotiflow", "SPOTIFLOW_LOCAL_MODELS_PATH");
 
     final String title;
     final String id;
@@ -32,11 +31,11 @@ enum Engine {
     }
 
     boolean usesSecondaryChannel() {
-        return isCellpose() || this == INSTANSEG || this == CELLSAM;
+        return isCellpose() || this == INSTANSEG;
     }
 
     boolean usesThirdChannel() {
-        return this == CELLPOSE_SAM || this == INSTANSEG || this == CELLSAM;
+        return this == CELLPOSE_SAM || this == INSTANSEG;
     }
 
     boolean usesPython(boolean training) {
@@ -58,7 +57,6 @@ enum Engine {
             case INSTANSEG -> training ? List.of()
                     : List.of("single_channel_nuclei", "fluorescence_nuclei_and_cells", "brightfield_nuclei");
             case SPOTIFLOW -> List.of("general", "hybiss", "fluo_live", "synth_complex");
-            case CELLSAM -> List.of("cellsam_general", "cellsam_extra");
         };
     }
 
@@ -72,7 +70,7 @@ enum Engine {
         var folder = modelDirectory(training);
         if (folder == null)
             return name;
-        var path = folder.resolve(this == CELLSAM ? name + ".pt" : name);
+        var path = folder.resolve(name);
         if (Files.exists(path))
             return path.toString();
         if (this == SPOTIFLOW && Files.isDirectory(folder.resolve("models").resolve(name)))
@@ -84,7 +82,7 @@ enum Engine {
 
     String requireLocalModel(String value, boolean training) {
         var selection = Objects.toString(value, "").strip();
-        if (selection.isEmpty() && training && this != CELLPOSE_SAM && this != CELLSAM) return "";
+        if (selection.isEmpty() && training && this != CELLPOSE_SAM) return "";
         var path = localModel(selection, training);
         if (path == null)
             throw new IllegalArgumentException("Missing " + title + " model"
@@ -131,18 +129,8 @@ enum Engine {
                 }
                 var cache = home.resolve(".spotiflow/models").resolve(selection);
                 if (complete(cache, training)) return cache;
-            } else if (this == CELLSAM && modelPresets(false).contains(selection)) {
-                var cache = home.resolve(".deepcell/models");
-                if (Files.isDirectory(cache)) {
-                    try (var versions = Files.newDirectoryStream(cache, "cellsam_v*")) {
-                        for (var directory : versions) {
-                            var weights = directory.resolve(selection + ".pt");
-                            if (complete(weights, training)) return weights;
-                        }
-                    }
-                }
             }
-        } catch (InvalidPathException | IOException error) {
+        } catch (InvalidPathException error) {
             return null;
         }
         return null;
@@ -175,7 +163,7 @@ enum Engine {
         var name = path.getFileName().toString().toLowerCase(Locale.ROOT);
         return switch (this) {
             case STARDIST_QP -> name.endsWith(".pb") || name.endsWith(".onnx");
-            case CELLSAM, INSTANSEG -> name.endsWith(".pt") || name.endsWith(".pth");
+            case INSTANSEG -> name.endsWith(".pt") || name.endsWith(".pth");
             default -> true;
         };
     }
@@ -206,7 +194,6 @@ enum Engine {
             case STARDIST_QP -> "stardist_models";
             case INSTANSEG -> "models/instanseg";
             case SPOTIFLOW -> "spotiflow_models";
-            case CELLSAM -> "models/cellsam";
         });
     }
 }

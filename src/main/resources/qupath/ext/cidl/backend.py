@@ -326,48 +326,6 @@ def predict_instanseg(config, device):
         save_instances(patch, result.cpu().numpy().reshape(patch["height"], patch["width"]))
 
 
-def predict_cellsam(config, device):
-    import torch
-    from cellSAM import get_local_model
-    from cellSAM.utils import fill_holes_and_remove_small_masks, normalize_image
-
-    selection = config["model"]
-    path = Path(selection)
-    if path.is_file():
-        model = get_local_model(str(path))
-    elif selection in ("cellsam_general", "cellsam_extra"):
-        cached = sorted((Path.home() / ".deepcell" / "models").glob(f"cellsam_v*/{selection}.pt"))
-        if cached:
-            model = get_local_model(str(cached[-1]))
-        else:
-            raise FileNotFoundError(
-                "Download and unpack the official CellSAM weights from huggingface.co/vanvalenlab/cellsam. "
-                "Choose cellsam_general.pt or cellsam_extra.pt with Browse."
-            )
-    else:
-        raise FileNotFoundError("Choose a CellSAM checkpoint file or a CellSAM preset.")
-    device = "cpu" if device == "mps" else device
-    threshold = config.get("threshold")
-    model = model.to(device).eval()
-    model.bbox_threshold = 0.4 if threshold is None else threshold
-    print(f"CellSAM · {path.name} · {device}")
-    for index, patch in enumerate(config["patches"], 1):
-        print(f"CellSAM region {index} of {len(config['patches'])}")
-        data = load_image(patch, config)
-        if min(data.shape[:2]) < 8:
-            raise ValueError("CellSAM requires regions of at least 8 × 8 model pixels.")
-        normalized = normalize_image(data)
-        tensor = torch.from_numpy(np.moveaxis(normalized, -1, 0).copy()).float().unsqueeze(0).to(device)
-        with torch.inference_mode():
-            prediction = model.predict(tensor)
-        instances = None if prediction is None else prediction[0]
-        if instances is None:
-            labels = np.zeros(data.shape[:2], dtype=np.int32)
-        else:
-            labels = fill_holes_and_remove_small_masks(instances, min_size=25)
-        save_instances(patch, labels)
-
-
 class MicroSamPredictor:
     def __init__(self, config, device):
         from micro_sam.util import get_sam_model
@@ -661,7 +619,6 @@ def main():
     device = select_device(config["device"])
     runners = {
         ("prompt", "microsam"): prompt_microsam,
-        ("predict", "cellsam"): predict_cellsam,
         ("predict", "cellpose"): predict_cellpose,
         ("train", "cellpose"): train_cellpose,
         ("predict", "cellpose-sam"): predict_cellpose,

@@ -163,8 +163,6 @@ final class Workspace {
 
         var engines = Engine.values();
         for (var engine : engines) {
-            if (training && engine == Engine.CELLSAM)
-                continue;
             var form = new ModelForm(engine, training, stage, pythonPaths.get(engine), library);
             var tab = new Tab(engine.title, form.content());
             tab.setGraphic(MethodIcons.view(engine, 15));

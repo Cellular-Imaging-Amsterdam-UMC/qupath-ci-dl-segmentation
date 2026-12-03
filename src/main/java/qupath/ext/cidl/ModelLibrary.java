@@ -176,7 +176,8 @@ final class ModelLibrary {
                 var storage = storage(scope);
                 if (scope == Scope.SHARED && !Files.isDirectory(storage.relativeBase()))
                     throw new IOException("Shared folder unavailable: " + storage.relativeBase());
-                read(storage.registry()).forEach(entry -> choices.add(new Choice(entry, scope)));
+                read(storage.registry()).stream().filter(entry -> entry.engine() != null)
+                        .forEach(entry -> choices.add(new Choice(entry, scope)));
             } catch (IOException e) {
                 warnings.add(e.getMessage());
             }
@@ -184,8 +185,7 @@ final class ModelLibrary {
         if (includeDefaults) {
             for (var engine : Engine.values()) {
                 var names = new java.util.LinkedHashSet<>(engine.modelPresets(false));
-                if (engine != Engine.CELLSAM)
-                    names.addAll(engine.modelPresets(true));
+                names.addAll(engine.modelPresets(true));
                 for (var preset : names)
                     choices.add(new Choice(new Entry(engine.id + "/" + preset, preset, engine, preset, "",
                             Origin.PRETRAINED, null), Scope.BUILT_IN));
@@ -226,7 +226,7 @@ final class ModelLibrary {
     boolean available(Choice choice, boolean training) {
         try {
             var engine = choice.entry().engine();
-            return !(training && engine == Engine.CELLSAM) && engine.available(resolve(choice, training), training);
+            return engine.available(resolve(choice, training), training);
         } catch (IllegalArgumentException error) {
             return false;
         }
