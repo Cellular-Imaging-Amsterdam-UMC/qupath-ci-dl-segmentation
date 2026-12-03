@@ -31,6 +31,7 @@ final class PresetEditor {
     private final TextField flow = number();
     private final TextField nms = number();
     private final TextField expansion = number();
+    private final TextField maxCellSizeRatio = number();
     private String legacyExpansion;
     private final TextField mean = number();
     private final TextField blur = number();
@@ -53,6 +54,7 @@ final class PresetEditor {
         var engine = model.entry().engine();
         threshold.setPromptText("Model default");
         nms.setPromptText("Model default");
+        maxCellSizeRatio.setTooltip(new javafx.scene.control.Tooltip(ExpansionCalibration.MAX_CELL_SIZE_TOOLTIP));
         var dialog = CiUi.<Result>dialog();
         dialog.initOwner(owner);
         dialog.setTitle("Preset · " + engine.title);
@@ -176,6 +178,7 @@ final class PresetEditor {
                 add(grid, "Replace previous spots", replace);
             } else {
                 add(grid, "Cell expansion (µm)", expansion);
+                add(grid, ExpansionCalibration.MAX_CELL_SIZE_LABEL, maxCellSizeRatio);
                 if (legacyExpansion != null)
                     for (var node : grid.getChildren())
                         if (node instanceof Label label && label.getLabelFor() == expansion)
@@ -218,7 +221,9 @@ final class PresetEditor {
                 !trainingMode && !spot ? decimal(expansion, "Cell expansion (µm)", 0, 1000) : null,
                 trainingMode ? null : state(border), trainingMode || spot ? null : state(annotations),
                 trainingMode ? null : state(measurements), !trainingMode && spot ? state(replace) : null,
-                deviceName, training, expansion.getText().equals(legacyExpansion) ? "px" : "um");
+                deviceName, training, expansion.getText().equals(legacyExpansion) ? "px" : "um",
+                !trainingMode && !spot && !maxCellSizeRatio.getText().isBlank()
+                        ? ExpansionCalibration.parseMaxCellSizeRatio(maxCellSizeRatio.getText()) : null);
     }
 
     private Integer trainingCrop(Engine engine) {
@@ -235,6 +240,7 @@ final class PresetEditor {
         set(flow, saved.flow());
         set(nms, saved.nms());
         set(expansion, saved.expansion());
+        set(maxCellSizeRatio, saved.maxCellSizeRatio());
         if (saved.expansion() != null && saved.expansion() > 0 && !"um".equals(saved.expansionUnit())) {
             legacyExpansion = expansion.getText();
             expansion.setTooltip(new javafx.scene.control.Tooltip(

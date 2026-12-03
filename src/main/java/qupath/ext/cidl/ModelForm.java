@@ -63,6 +63,7 @@ final class ModelForm {
     private final TextField distance = new TextField("1");
     private final TextField radius = new TextField("2");
     private final TextField expansion = new TextField("0");
+    private final TextField maxCellSizeRatio = new TextField(Double.toString(ExpansionCalibration.DEFAULT_MAX_CELL_SIZE_RATIO));
     private final TextField mean = new TextField("0");
     private final TextField gaussian = new TextField("0");
     private final CheckBox annotations = new CheckBox("Create annotations");
@@ -105,6 +106,9 @@ final class ModelForm {
         target.getItems().setAll("Nuclei", "Cells");
         target.getSelectionModel().selectFirst();
         expansion.disableProperty().bind(annotations.selectedProperty().or(target.valueProperty().isEqualTo("Cells")));
+        maxCellSizeRatio.disableProperty().bind(expansion.disableProperty());
+        maxCellSizeRatio.setId("max-cell-size-ratio");
+        maxCellSizeRatio.setTooltip(new Tooltip(ExpansionCalibration.MAX_CELL_SIZE_TOOLTIP));
         threshold.setPromptText("Model default");
         excludeBorder.setSelected(engine != Engine.SPOTIFLOW);
         replaceSpots.setSelected(true);
@@ -214,6 +218,8 @@ final class ModelForm {
         }
         if (engine == Engine.INSTANSEG)
             add(advanced, "Pixel size override (µm/image px, 0 = calibrated)", pixelSize);
+        if (!training && engine != Engine.SPOTIFLOW)
+            add(advanced, ExpansionCalibration.MAX_CELL_SIZE_LABEL, maxCellSizeRatio);
         if (engine != Engine.SPOTIFLOW) {
             add(advanced, "Mean filter radius (model pixels)", mean);
             add(advanced, "Gaussian blur sigma (model pixels)", gaussian);
@@ -444,6 +450,7 @@ final class ModelForm {
             if (engine == Engine.SPOTIFLOW)
                 setValue(radius, settings.spotRadius());
             setExpansion(settings.expansion(), settings.expansionUnit());
+            setValue(maxCellSizeRatio, settings.maxCellSizeRatio());
             if (settings.excludeBorder() != null)
                 excludeBorder.setSelected(settings.excludeBorder());
             if (settings.annotations() != null)
@@ -660,6 +667,7 @@ final class ModelForm {
         distance.setText(Integer.toString(s.minDistance()));
         radius.setText(Double.toString(s.spotRadius()));
         setExpansion(s.expansion(), s.expansionUnit());
+        setValue(maxCellSizeRatio, s.maxCellSizeRatio());
         mean.setText(Integer.toString(s.mean()));
         gaussian.setText(Double.toString(s.gaussian()));
         nms.setText(s.nms() == null ? "" : s.nms().toString());
@@ -687,7 +695,8 @@ final class ModelForm {
                 spot ? 0 : decimal(gaussian, "Gaussian blur", 0, 99),
                 annotations.isSelected(), excludeBorder.isSelected(), measurements.isSelected(), replaceSpots.isSelected(),
                 engine == Engine.STARDIST && !nms.getText().isBlank() ? decimal(nms, "Overlap threshold", 0, 1) : null,
-                cells, pixelSize(), "um");
+                cells, pixelSize(), "um",
+                spot || cells || annotations.isSelected() ? null : ExpansionCalibration.parseMaxCellSizeRatio(maxCellSizeRatio.getText()));
     }
 
     Training.Settings training(Path projectFolder) {

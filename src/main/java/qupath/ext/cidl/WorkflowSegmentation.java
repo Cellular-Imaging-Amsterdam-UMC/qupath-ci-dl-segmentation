@@ -72,7 +72,7 @@ public final class WorkflowSegmentation {
         if (s.engine() == null)
             throw new IllegalArgumentException("Choose a supported segmentation method in Settings.");
         s = s.withLocalModel();
-        if (s.expansion() > 0 && !s.annotations()) {
+        if (s.usesExpansion()) {
             for (var entry : images) {
                 if (cancelled.getAsBoolean()) throw new CancellationException();
                 var metadata = entry.readImageData();

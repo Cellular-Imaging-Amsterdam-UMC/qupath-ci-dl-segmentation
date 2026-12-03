@@ -124,3 +124,12 @@ before starting model inference. Correct metadata in **CI Tools → Calibration*
 Stored presets and workflow settings that predate physical expansion retain
 their legacy pixel values. Editing a workflow step in a calibrated image
 converts its stored legacy value for display in micrometers.
+
+Set **Maximum cell size (× nucleus)** in **Advanced settings** to cap the
+expanded boundary relative to the nucleus outline. The default of **3×**
+scales the linear dimensions of the outline. The requested distance, the
+prediction region and neighboring cells can further limit the resulting cell.
+The cap applies to nucleus expansion in Cellpose 3, Cellpose-SAM, StarDist,
+StarDist-QP and InstanSeg. InstanSeg's native **Cells** output and Spotiflow's
+spot markers use their own boundaries. Saved presets and workflows can store
+the ratio, and a missing ratio uses 3×.
