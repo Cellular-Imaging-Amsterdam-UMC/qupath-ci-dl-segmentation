@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 
 enum Engine {
     CELLPOSE("Cellpose 3.x", "cellpose", "CELLPOSE3_LEGACY_LOCAL_MODELS_PATH"),
@@ -47,17 +48,73 @@ enum Engine {
                 || this == INSTANSEG && !training;
     }
 
-    List<String> modelPresets(boolean training) {
+    record PretrainedModel(String id, String label) {}
+
+    private static final Set<String> RETIRED_CELLPOSE3 = Set.of(
+            "cytotorch_0", "cyto2torch_0", "size_cytotorch_0.npy", "size_cyto2torch_0.npy",
+            "cp", "cpx", "tn1", "tn2", "tn3", "lc1", "lc2", "lc3", "lc4", "style_choice.npy",
+            "tissuenet", "livecell", "general", "cyto_0", "nuclei_0", "size_cyto_0.npy", "size_nuclei_0.npy",
+            "transformer_cp3");
+
+    List<PretrainedModel> pretrainedModels(boolean training) {
         return switch (this) {
-            case CELLPOSE -> List.of("cyto3", "nuclei", "transformer_cp3", "yeast_PhC_cp3", "yeast_BF_cp3",
-                    "bact_phase_cp3", "bact_fluor_cp3");
-            case CELLPOSE_SAM -> List.of("cpsam_v2", "cpsam", "cpdino", "cpdino-vitb");
-            case STARDIST -> List.of("SD_Nuclei_Versatile", "SD_Foci_Finn", "SD_Foci_Aggregates");
-            case STARDIST_QP -> training ? STARDIST.modelPresets(true)
-                    : List.of("dsb2018_heavy_augment.pb", "he_heavy_augment.pb");
-            case INSTANSEG -> training ? List.of()
-                    : List.of("single_channel_nuclei", "fluorescence_nuclei_and_cells", "brightfield_nuclei");
-            case SPOTIFLOW -> List.of("general", "hybiss", "fluo_live", "synth_complex");
+            case CELLPOSE -> List.of(
+                    new PretrainedModel("cyto3", "Cellpose 3 · Generalist"),
+                    new PretrainedModel("nuclei", "Cellpose 3 · Nuclei"),
+                    new PretrainedModel("cyto2_cp3", "Cellpose 3 · Cellpose dataset"),
+                    new PretrainedModel("tissuenet_cp3", "Cellpose 3 · TissueNet"),
+                    new PretrainedModel("livecell_cp3", "Cellpose 3 · LIVECell"),
+                    new PretrainedModel("deepbacs_cp3", "Cellpose 3 · DeepBacs"),
+                    new PretrainedModel("yeast_PhC_cp3", "Cellpose 3 · Yeast, phase contrast"),
+                    new PretrainedModel("yeast_BF_cp3", "Cellpose 3 · Yeast, brightfield"),
+                    new PretrainedModel("bact_phase_cp3", "Cellpose 3 · Bacteria, phase contrast"),
+                    new PretrainedModel("bact_fluor_cp3", "Cellpose 3 · Bacteria, fluorescence"));
+            case CELLPOSE_SAM -> List.of(
+                    new PretrainedModel("cpsam_v2", "Cellpose-SAM v2 · ViT-L"),
+                    new PretrainedModel("cpdino", "Cellpose-DINO · ViT-L"),
+                    new PretrainedModel("cpdino-vitb", "Cellpose-DINO Compact · ViT-B"));
+            case STARDIST -> List.of(
+                    new PretrainedModel("SD_Nuclei_Versatile", "StarDist · Versatile nuclei"),
+                    new PretrainedModel("SD_Foci_Finn", "StarDist · Finn foci"),
+                    new PretrainedModel("SD_Foci_Aggregates", "StarDist · Foci aggregates"));
+            case STARDIST_QP -> training ? STARDIST.pretrainedModels(true) : List.of(
+                    new PretrainedModel("dsb2018_heavy_augment.pb", "StarDist-QP · Fluorescence nuclei"),
+                    new PretrainedModel("he_heavy_augment.pb", "StarDist-QP · H&E nuclei"),
+                    new PretrainedModel("aggr.pb", "StarDist-QP · Huntingtin aggregates"),
+                    new PretrainedModel("NucleiFoci.pb", "StarDist-QP · DNA repair foci"));
+            case INSTANSEG -> training ? List.of() : List.of(
+                    new PretrainedModel("single_channel_nuclei", "InstanSeg · Single-channel nuclei"),
+                    new PretrainedModel("fluorescence_nuclei_and_cells", "InstanSeg · Fluorescence nuclei and cells"),
+                    new PretrainedModel("brightfield_nuclei", "InstanSeg · Brightfield nuclei"));
+            case SPOTIFLOW -> List.of(
+                    new PretrainedModel("general", "Spotiflow · General"),
+                    new PretrainedModel("hybiss", "Spotiflow · HybISS"),
+                    new PretrainedModel("fluo_live", "Spotiflow · Live fluorescence"),
+                    new PretrainedModel("synth_complex", "Spotiflow · Synthetic complex"));
+        };
+    }
+
+    List<String> modelPresets(boolean training) {
+        return pretrainedModels(training).stream().map(PretrainedModel::id).toList();
+    }
+
+    PretrainedModel pretrainedModel(String location, boolean training) {
+        if (location.isBlank()) return null;
+        // The Cellpose 3 nuclei preset also resolves its legacy checkpoint filename.
+        var id = this == CELLPOSE && location.equals("nucleitorch_0") ? "nuclei" : location;
+        for (var model : pretrainedModels(training)) {
+            if (model.id().equals(id) || modelChoice(model.id(), training).equals(location))
+                return model;
+        }
+        return null;
+    }
+
+    private boolean retiredModelId(String id) {
+        var normalized = id.toLowerCase(Locale.ROOT);
+        return switch (this) {
+            case CELLPOSE -> RETIRED_CELLPOSE3.contains(normalized) || normalized.startsWith("neurips_");
+            case CELLPOSE_SAM -> normalized.equals("cpsam");
+            default -> false;
         };
     }
 
@@ -84,6 +141,8 @@ enum Engine {
     String requireLocalModel(String value, boolean training) {
         var selection = Objects.toString(value, "").strip();
         if (selection.isEmpty() && training && this != CELLPOSE_SAM) return "";
+        if (retiredModelId(selection))
+            throw new IllegalArgumentException("Retired " + title + " model: " + selection + ". Choose a current preset.");
         var path = localModel(selection, training);
         if (path == null)
             throw new IllegalArgumentException("Missing " + title + " model"
@@ -113,6 +172,18 @@ enum Engine {
             var raw = Path.of(selection);
             var candidate = normalizeModel(raw, training);
             if (complete(candidate, training)) return candidate;
+            if (raw.isAbsolute() && (this == SPOTIFLOW || this == CELLPOSE)) {
+                var base = System.getenv("QUPATH_BASE");
+                if (base != null && !base.isBlank()) {
+                    var root = Path.of(base).toAbsolutePath().normalize();
+                    var legacy = root.resolve(this == SPOTIFLOW ? "spotiflow_models" : "cellpose_models");
+                    if (raw.normalize().startsWith(legacy)) {
+                        var currentDirectory = root.resolve(this == SPOTIFLOW ? "models/spotiflow" : "models/cellpose3");
+                        var moved = normalizeModel(currentDirectory.resolve(legacy.relativize(raw.normalize())), training);
+                        if (complete(moved, training)) return moved;
+                    }
+                }
+            }
             if (raw.isAbsolute() || raw.getNameCount() != 1) return null;
             candidate = normalizeModel(Path.of(modelChoice(selection, training)), training);
             if (complete(candidate, training)) return candidate;
@@ -188,13 +259,19 @@ enum Engine {
         String base = System.getenv("QUPATH_BASE");
         if (base == null || base.isBlank())
             return null;
-        return Path.of(base).resolve(switch (this) {
+        var root = Path.of(base);
+        var directory = root.resolve(switch (this) {
             case CELLPOSE -> "models/cellpose3";
             case CELLPOSE_SAM -> "models/cellpose-sam";
             case STARDIST -> "models/stardist";
             case STARDIST_QP -> "stardist_models";
             case INSTANSEG -> "models/instanseg";
-            case SPOTIFLOW -> "spotiflow_models";
+            case SPOTIFLOW -> "models/spotiflow";
         });
+        if (this == SPOTIFLOW && !Files.isDirectory(directory)) {
+            var legacy = root.resolve("spotiflow_models");
+            if (Files.isDirectory(legacy)) return legacy;
+        }
+        return directory;
     }
 }

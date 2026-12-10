@@ -305,7 +305,7 @@ final class ModelForm {
         var row = new HBox(6, display, browse);
         row.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(display, Priority.ALWAYS);
-        var presets = engine.modelPresets(training);
+        var presets = engine.pretrainedModels(training);
         if (!presets.isEmpty() || canTrainFromScratch() || library != null) {
             var menu = CiUi.menu("Presets");
             if (canTrainFromScratch()) {
@@ -316,18 +316,13 @@ final class ModelForm {
                     menu.getItems().add(new SeparatorMenuItem());
             }
             for (var preset : presets) {
-                var item = CiUi.item(preset);
-                item.setOnAction(event -> selectModel(engine.modelChoice(preset, training)));
+                var item = CiUi.item(preset.label());
+                item.setOnAction(event -> selectModel(engine.modelChoice(preset.id(), training)));
+                menu.showingProperty().addListener((obs, before, showing) -> {
+                    if (showing) item.setDisable(!engine.available(preset.id(), training));
+                });
                 menu.getItems().add(item);
             }
-            menu.showingProperty().addListener((obs, before, showing) -> {
-                if (!showing) return;
-                for (var item : menu.getItems()) {
-                    var name = item.getText();
-                    if (name != null && presets.contains(name))
-                        item.setDisable(!engine.available(name, training));
-                }
-            });
             if (library != null) {
                 var fixed = List.copyOf(menu.getItems());
                 menu.setOnShowing(event -> populatePresets(menu, fixed));
@@ -479,7 +474,9 @@ final class ModelForm {
     }
 
     String selectedModelName() {
-        return modelAlias.get().isBlank() ? modelDisplayName(model.get()) : modelAlias.get();
+        if (!modelAlias.get().isBlank()) return modelAlias.get();
+        var preset = engine.pretrainedModel(model.get(), training);
+        return preset == null ? modelDisplayName(model.get()) : preset.label();
     }
 
     static Label modelDisplay(javafx.beans.value.ObservableValue<String> name,

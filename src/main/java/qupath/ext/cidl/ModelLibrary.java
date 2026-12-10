@@ -186,11 +186,10 @@ final class ModelLibrary {
         }
         if (includeDefaults) {
             for (var engine : Engine.values()) {
-                var names = new java.util.LinkedHashSet<>(engine.modelPresets(false));
-                names.addAll(engine.modelPresets(true));
-                for (var preset : names)
-                    choices.add(new Choice(new Entry(engine.id + "/" + preset, preset, engine, preset, "",
-                            Origin.PRETRAINED, null), Scope.BUILT_IN));
+                var models = new java.util.LinkedHashSet<>(engine.pretrainedModels(false));
+                models.addAll(engine.pretrainedModels(true));
+                for (var model : models)
+                    choices.add(builtIn(engine, model));
             }
         }
         choices.sort(Comparator.comparing((Choice choice) -> !choice.entry().favorite())
@@ -326,13 +325,16 @@ final class ModelLibrary {
             if (choice.entry().engine() == engine && resolve(choice, training).equals(location))
                 return choice;
         }
-        for (var name : engine.modelPresets(training)) {
-            if (name.equals(location) || engine.modelChoice(name, training).equals(location))
-                return new Choice(new Entry(engine.id + "/" + name, name, engine, name, "", Origin.PRETRAINED, null),
-                        Scope.BUILT_IN);
-        }
+        var model = engine.pretrainedModel(location, training);
+        if (model != null) return builtIn(engine, model);
         var name = location.isBlank() ? "Train from scratch" : ModelForm.modelDisplayName(location);
         return new Choice(new Entry(newId(), name, engine, location, "", Origin.PRETRAINED, null), Scope.BUILT_IN);
+    }
+
+    private static Choice builtIn(Engine engine, Engine.PretrainedModel model) {
+        var entry = new Entry(engine.id + "/" + model.id(), model.label(), engine, model.id(), "",
+                Origin.PRETRAINED, null);
+        return new Choice(entry, Scope.BUILT_IN);
     }
 
     void show(Window owner) {

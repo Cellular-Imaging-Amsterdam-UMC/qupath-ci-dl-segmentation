@@ -320,7 +320,7 @@ final class ModelManager {
     private static boolean matches(ModelLibrary.Choice choice, String query) {
         var entry = choice.entry();
         var contents = entry.name() + " " + entry.engine().title + " " + entry.version() + " "
-                + entry.origin() + " " + entry.notes() + " "
+                + entry.origin() + " " + entry.notes() + " " + entry.location() + " "
                 + String.join(" ", entry.presets().stream().map(ModelLibrary.Preset::name).toList());
         return java.util.Arrays.stream(query.split("\\s+"))
                 .allMatch(term -> contents.toLowerCase(Locale.ROOT).contains(term));

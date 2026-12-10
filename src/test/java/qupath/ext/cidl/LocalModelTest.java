@@ -38,6 +38,25 @@ class LocalModelTest {
     }
 
     @Test
+    void pretrainedLabelsKeepModelIdsAndRetireCellposeAliasesOnly() {
+        var nuclei = Engine.CELLPOSE.pretrainedModel("nucleitorch_0", false);
+        assertEquals("nuclei", nuclei.id());
+        assertEquals("Cellpose 3 · Nuclei", nuclei.label());
+        assertEquals("Cellpose 3 · TissueNet", Engine.CELLPOSE.pretrainedModel("tissuenet_cp3", false).label());
+        assertEquals("Cellpose-SAM v2 · ViT-L", Engine.CELLPOSE_SAM.pretrainedModel("cpsam_v2", true).label());
+        assertEquals("Spotiflow · General", Engine.SPOTIFLOW.pretrainedModel("general", false).label());
+
+        assertNull(Engine.CELLPOSE.pretrainedModel("transformer_cp3", false));
+        assertNull(Engine.CELLPOSE_SAM.pretrainedModel("cpsam", true));
+        for (var id : java.util.List.of("CP", "general", "cyto_0", "style_choice.npy", "neurips_cellpose_default")) {
+            assertTrue(assertThrows(IllegalArgumentException.class,
+                    () -> Engine.CELLPOSE.requireLocalModel(id, false)).getMessage().startsWith("Retired"));
+        }
+        assertTrue(assertThrows(IllegalArgumentException.class,
+                () -> Engine.CELLPOSE_SAM.requireLocalModel("cpsam", false)).getMessage().startsWith("Retired"));
+    }
+
+    @Test
     void trainingFromScratchRemainsAvailableWhereSupported() {
         assertEquals("", Engine.CELLPOSE.requireLocalModel("", true));
         assertEquals("", Engine.STARDIST.requireLocalModel("", true));

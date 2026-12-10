@@ -183,11 +183,11 @@ def local_spotiflow_model(name):
         if not value:
             continue
         root = Path(value)
-        if variable == "QUPATH_BASE":
-            root /= "spotiflow_models"
-        for folder in (root / name, root / "models" / name):
-            if (folder / "config.yaml").is_file() and (folder / "best.pt").is_file():
-                return folder
+        roots = (root / "models" / "spotiflow", root / "spotiflow_models") if variable == "QUPATH_BASE" else (root,)
+        for cache in roots:
+            for folder in (cache / name, cache / "models" / name):
+                if (folder / "config.yaml").is_file() and (folder / "best.pt").is_file():
+                    return folder
 
     folder = Path.home() / ".spotiflow" / "models" / name
     if (folder / "config.yaml").is_file() and (folder / "best.pt").is_file():
@@ -206,10 +206,9 @@ def spotiflow_model(config, device):
     else:
         local = local_spotiflow_model(name)
         inference = config["task"] == "predict"
-        if local is not None:
-            model = Spotiflow.from_folder(str(local), which="best", map_location=device, inference_mode=inference)
-        else:
-            model = Spotiflow.from_pretrained(name, map_location=device, inference_mode=inference)
+        if local is None:
+            raise FileNotFoundError(f"Local Spotiflow model not found: {name}. Choose an extracted folder containing config.yaml and best.pt.")
+        model = Spotiflow.from_folder(str(local), which="best", map_location=device, inference_mode=inference)
     if model.config.is_3d or model.config.in_channels != 1 or model.config.out_channels != 1:
         raise ValueError("Choose a single-channel, single-class 2D Spotiflow model.")
     print(f"Spotiflow {version('spotiflow')} · model {name or 'from scratch'} · {device}")

@@ -29,13 +29,13 @@ Cellpose 3 and 4 can share this environment through cellpose3_legacy. The Cellpo
 
 ### Portable installations
 
-The extension recognizes `CELLPOSE_LOCAL_MODELS_PATH`, `STARDIST_LOCAL_MODELS_PATH`, and `SPOTIFLOW_LOCAL_MODELS_PATH` for the lesson model folders. Spotiflow searches both the configured model directory and `SPOTIFLOW_CACHE_DIR` for extracted models. Prediction and fine-tuning load the local `best.pt` and configuration directly. A registered name with no local model can still use the Spotiflow downloader. Set `CI_DL_CELLPOSE_PYTHON` or `CI_DL_SPOTIFLOW_PYTHON` before launching QuPath to supply an initial Python path. A portable install with `QUPATH_BASE` can automatically pick up `PythonEnvs/qupathenv/python.exe`.
+The extension recognizes `CELLPOSE_LOCAL_MODELS_PATH`, `STARDIST_LOCAL_MODELS_PATH`, and `SPOTIFLOW_LOCAL_MODELS_PATH` for the lesson model folders. Spotiflow searches both the configured model directory and `SPOTIFLOW_CACHE_DIR` for extracted models. Prediction and fine-tuning load the local `best.pt` and configuration directly. Choose an extracted local folder for Spotiflow prediction and fine-tuning. Standalone Full uses `models/spotiflow`, and Cellpose 3 uses `models/cellpose3`. Set `CI_DL_CELLPOSE_PYTHON` or `CI_DL_SPOTIFLOW_PYTHON` before launching QuPath to supply an initial Python path. A portable install with `QUPATH_BASE` can automatically pick up `PythonEnvs/qupathenv/python.exe`.
 
 ## Prediction
 
 Choose a model with **Browse…** or **Presets**. In Prediction and Training, the model label shows a short name. Hover over it to see the full selection. Models that support training from scratch offer that option in **Presets**.
 
-Cellpose 3.x includes `yeast_PhC_cp3`, `yeast_BF_cp3`, `bact_phase_cp3` and `bact_fluor_cp3` in its standard presets. The preset is available when its local checkpoint is present.
+**Presets** and **Model Manager** use descriptive pretrained model names, for example **Cellpose 3 · Yeast, phase contrast** (`yeast_PhC_cp3`) and **InstanSeg · Fluorescence nuclei and cells** (`fluorescence_nuclei_and_cells`). Presets are available when the matching local assets are present. Workflows keep using model IDs or file paths. Cellpose 3 presets include the generalist and nuclei checkpoints, along with the TissueNet, LIVECell, Cellpose, DeepBacs, yeast and bacteria models.
 
 1. Open an image. Select one or more area annotations or TMA cores in the viewer.
 2. Open **Prediction**, choose a model tab, then set the model, channel, and downsample. Cellpose supports a built-in model name such as `cyto3` or a model file. Spotiflow supports a built-in 2D model name such as `general` or a model folder.
@@ -63,7 +63,7 @@ Use the chevron in the Training header to collapse or expand the workspace. The 
 
 ### New model formats and training options
 
-- **Cellpose-SAM 4+** fine-tunes a pretrained checkpoint. Choose `cpsam_v2` or `cpsam` for SAM-ViT-L, or `cpdino` or `cpdino-vitb` for DINOv3. Compatible custom Cellpose 4 weights can also be used. SAM runs at 256 × 256 model pixels. DINO defaults to 384 × 384 and supports other compatible crop sizes. Training starts with a learning rate of 1e-5 and batch size one. [Cellpose model documentation](https://cellpose.readthedocs.io/en/latest/models.html)
+- **Cellpose-SAM 4+** fine-tunes a pretrained checkpoint. Choose **Cellpose-SAM v2 · ViT-L** (`cpsam_v2`), **Cellpose-DINO · ViT-L** (`cpdino`) or **Cellpose-DINO Compact · ViT-B** (`cpdino-vitb`). Compatible custom Cellpose 4 weights can also be used. SAM runs at 256 × 256 model pixels. DINO defaults to 384 × 384 and supports other compatible crop sizes. Training starts with a learning rate of 1e-5 and batch size one. [Cellpose model documentation](https://cellpose.readthedocs.io/en/latest/models.html)
 - **StarDist** trains or fine-tunes a single-channel PyTorch model. **StarDist-QP** uses the same PyTorch workflow and additionally saves `model.onnx` for the QuPath Prediction tab. Use a local StarDist folder with weights, configuration and thresholds for PyTorch prediction.
 - **InstanSeg** predicts nuclei or cells with a local TorchScript model that provides the chosen output. Training produces a single instance target using one to three selected channels. Select `weights.pt` from a previous CI DL InstanSeg run to fine-tune it. Use `instanseg.pt` or its containing model folder for prediction. Enter a pixel size override in Advanced settings when needed.
 - Portable launchers can set `CELLPOSE3_LEGACY_LOCAL_MODELS_PATH`, `CELLPOSE_LOCAL_MODELS_PATH` for Cellpose 4, `CI_DL_STARDIST_MODELS` for PyTorch, `STARDIST_LOCAL_MODELS_PATH` for QuPath, and `CI_DL_INSTANSEG_MODELS` to expose local presets.
