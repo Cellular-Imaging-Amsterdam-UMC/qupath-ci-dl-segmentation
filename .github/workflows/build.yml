@@ -14,7 +14,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: gradle
       - run: ./gradlew --no-daemon build
       - run: python3 -m py_compile src/main/resources/qupath/ext/cidl/backend.py
       - uses: actions/upload-artifact@v6
