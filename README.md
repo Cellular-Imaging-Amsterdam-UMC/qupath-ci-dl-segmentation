@@ -117,6 +117,25 @@ this build to use the step. [CI Workflow](https://github.com/Cellular-Imaging-Am
 Every prediction method adds shape and intensity measurements by default.
 Spotiflow also preserves its spot probability and counts.
 
+**Advanced settings → Intensity measurement method** defaults to **Automatic**.
+For 1,024 or more cell detections on an 8-bit image at downsample 1, the
+extension batches channel samples in Python. It reads complete objects across
+tile boundaries using the same ImageJ masks as QuPath. A missing Python
+runtime or failed automatic exchange falls back to native measurements and
+is logged. **QuPath** keeps native measurements for all predictions.
+**Python** can also process smaller batches, plain detections and unsigned
+16-bit data. These calculations need NumPy in the selected Python executable.
+Annotations, resampled data, other pixel types, objects wider or taller than
+512 pixels, duplicate channel names and legacy naming use QuPath.
+
+The six values are mean, median, minimum, maximum, sample standard deviation
+and sample variance. The sample statistics use n − 1 for two or more pixels,
+zero for one and missing values for empty compartments. The implementation
+adapts CI Segmentation’s masked intensity measurements to QuPath conventions.
+QuPath computes shape features in both modes. See the
+[measurement guide](https://cellular-imaging-amsterdam-umc.github.io/qupath-ci-catalog/measurements.html)
+for channels, compartments, units and worked examples.
+
 Cell expansion uses micrometers with the X and Y pixel sizes applied
 separately. Before an expansion run, both axes must be calibrated and
 within 0.001–2.0 µm per pixel. A workflow preflights the entire image set

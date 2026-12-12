@@ -35,10 +35,11 @@ final class Prediction {
                     int minDistance, double spotRadius, double expansion, int mean, double gaussian,
                     boolean annotations, boolean excludeBorder, boolean measurements, boolean replaceSpots,
                     Double nms, boolean cells, double pixelSize, String expansionUnit, Double maxCellSizeRatio,
-                    ExpansionMethod expansionMethod) {
+                    ExpansionMethod expansionMethod, IntensityMethod intensityMethod) {
         Settings {
             maxCellSizeRatio = ExpansionCalibration.maxCellSizeRatio(maxCellSizeRatio);
             if (expansionMethod == null) expansionMethod = ExpansionMethod.AUTO;
+            if (intensityMethod == null) intensityMethod = IntensityMethod.AUTO;
         }
 
         boolean usesExpansion() {
@@ -49,7 +50,7 @@ final class Prediction {
             var local = engine.requireLocalModel(model, false);
             return new Settings(engine, python, local, device, channels, downsample, diameter, threshold,
                     flowThreshold, minDistance, spotRadius, expansion, mean, gaussian, annotations, excludeBorder,
-                    measurements, replaceSpots, nms, cells, pixelSize, expansionUnit, maxCellSizeRatio, expansionMethod);
+                    measurements, replaceSpots, nms, cells, pixelSize, expansionUnit, maxCellSizeRatio, expansionMethod, intensityMethod);
         }
     }
     private record Export(PatchIO.Patch patch, RegionRequest request, Path output) {}
@@ -107,7 +108,7 @@ final class Prediction {
         if (s.usesExpansion())
             results = expandCells(job, image, regions, results, s);
         if (s.measurements())
-            addMeasurements(job, image, results, s.downsample());
+            addMeasurements(job, image, results, s);
         return results;
     }
 
@@ -144,18 +145,35 @@ final class Prediction {
     }
 
     static void addMeasurements(Job job, ImageData<BufferedImage> image,
-                                        List<List<PathObject>> results, double downsample) throws Exception {
+                                List<List<PathObject>> results, Settings settings) throws Exception {
         var server = image.getServer();
         var calibration = server.getPixelCalibration();
+        var objects = results.stream().flatMap(List::stream).toList();
+        if (objects.isEmpty()) return;
+        boolean python = settings.intensityMethod().usePython(server, objects, settings.downsample());
+        job.log("Intensity measurements · " + (python ? "Python" : "QuPath") + " · " + objects.size() + " objects");
+        if (python) {
+            for (var object : objects) {
+                job.check();
+                ObjectMeasurements.addShapeMeasurements(object, calibration);
+            }
+            try {
+                PythonIntensity.measure(job, server, objects, settings);
+                return;
+            } catch (java.io.IOException | java.io.UncheckedIOException error) {
+                job.check();
+                if (settings.intensityMethod() != IntensityMethod.AUTO) throw error;
+                job.log("Python intensity measurements unavailable. Using QuPath. " + error.getMessage());
+            }
+        }
         var measurements = java.util.EnumSet.allOf(ObjectMeasurements.Measurements.class);
         var compartments = java.util.EnumSet.of(ObjectMeasurements.Compartments.NUCLEUS,
                 ObjectMeasurements.Compartments.CYTOPLASM, ObjectMeasurements.Compartments.CELL);
-        for (var region : results)
-            for (var object : region) {
-                job.check();
-                ObjectMeasurements.addShapeMeasurements(object, calibration);
-                ObjectMeasurements.addIntensityMeasurements(server, object, downsample, measurements, compartments);
-            }
+        for (var object : objects) {
+            job.check();
+            if (!python) ObjectMeasurements.addShapeMeasurements(object, calibration);
+            ObjectMeasurements.addIntensityMeasurements(server, object, settings.downsample(), measurements, compartments);
+        }
     }
 
     static List<Region> selectedRegions(ImageData<BufferedImage> data) {

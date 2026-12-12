@@ -13,7 +13,7 @@ qupath/ext/cidl/method-icons/ in the extension JAR.
 - Spotiflow, BSD 3-Clause. https://github.com/weigertlab/spotiflow/blob/b4f464552afc3424944a9c0fa60ac024e4013f1f/artwork/logo_squared.png
 - µSAM v1, MIT. https://github.com/computational-cell-analytics/micro-sam/blob/dab3082cf90076c12fb7b933f799e59787d43676/doc/logo/v1/logo.png
 
-The tiled cell expansion algorithm is adapted from CI Segmentation.
+Tiled cell expansion and masked intensity statistics are adapted from CI Segmentation.
 https://github.com/Cellular-Imaging-Amsterdam-UMC/cisegmentation/tree/20294a1214cf66995af84404e49614f655eb1e69
 MIT License
 

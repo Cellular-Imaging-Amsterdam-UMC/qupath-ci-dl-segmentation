@@ -33,6 +33,7 @@ final class PresetEditor {
     private final TextField expansion = number();
     private final TextField maxCellSizeRatio = number();
     private final ComboBox<ExpansionMethod> expansionMethod = ModelForm.expansionPicker();
+    private final ComboBox<IntensityMethod> intensityMethod = ModelForm.intensityPicker();
     private String legacyExpansion;
     private final TextField mean = number();
     private final TextField blur = number();
@@ -173,18 +174,15 @@ final class PresetEditor {
             }
             if (engine == Engine.STARDIST)
                 add(grid, "Overlap threshold", nms);
+            var advanced = grid();
             if (spot) {
                 add(grid, "Minimum peak distance", peak);
                 add(grid, "Spot marker radius", radius);
                 add(grid, "Replace previous spots", replace);
             } else {
                 add(grid, "Cell expansion (µm)", expansion);
-                var advanced = grid();
                 add(advanced, ExpansionMethod.LABEL, expansionMethod);
                 add(advanced, ExpansionCalibration.MAX_CELL_SIZE_LABEL, maxCellSizeRatio);
-                var pane = new TitledPane("Advanced settings", advanced);
-                pane.setExpanded(false);
-                grid.add(pane, 0, grid.getRowCount(), 2, 1);
                 if (legacyExpansion != null)
                     for (var node : grid.getChildren())
                         if (node instanceof Label label && label.getLabelFor() == expansion)
@@ -195,6 +193,10 @@ final class PresetEditor {
             }
             add(grid, "Measurements", measurements);
             add(grid, "Exclude edge objects", border);
+            add(advanced, IntensityMethod.LABEL, intensityMethod);
+            var pane = new TitledPane("Advanced settings", advanced);
+            pane.setExpanded(false);
+            grid.add(pane, 0, grid.getRowCount(), 2, 1);
         }
         return grid;
     }
@@ -230,7 +232,7 @@ final class PresetEditor {
                 deviceName, training, expansion.getText().equals(legacyExpansion) ? "px" : "um",
                 !trainingMode && !spot && !maxCellSizeRatio.getText().isBlank()
                         ? ExpansionCalibration.parseMaxCellSizeRatio(maxCellSizeRatio.getText()) : null,
-                trainingMode || spot ? null : expansionMethod.getValue());
+                trainingMode || spot ? null : expansionMethod.getValue(), trainingMode ? null : intensityMethod.getValue());
     }
 
     private Integer trainingCrop(Engine engine) {
@@ -249,6 +251,7 @@ final class PresetEditor {
         set(expansion, saved.expansion());
         set(maxCellSizeRatio, saved.maxCellSizeRatio());
         if (saved.expansionMethod() != null) expansionMethod.setValue(saved.expansionMethod());
+        if (saved.intensityMethod() != null) intensityMethod.setValue(saved.intensityMethod());
         if (saved.expansion() != null && saved.expansion() > 0 && !"um".equals(saved.expansionUnit())) {
             legacyExpansion = expansion.getText();
             expansion.setTooltip(new javafx.scene.control.Tooltip(

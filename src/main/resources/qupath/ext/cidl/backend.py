@@ -680,11 +680,96 @@ def expand_cells(config, tile_size=512):
         raise ValueError("Unexpected trailing nucleus data.")
 
 
+def _histogram_stats(hist):
+    """Vectorized equivalent of CI Segmentation's _intensity_row for byte samples.
+
+    Keep both middle ranks for even counts. QuPath uses sample variance, zero
+    for a single pixel and NaN throughout for an empty compartment.
+    """
+    levels = np.arange(256, dtype=np.float64)
+    cumulative = hist.cumsum(axis=-1)
+    n = cumulative[..., -1]
+    total = np.einsum("...i,i->...", hist, levels)
+    mean = total / n.clip(min=1)
+    centered = levels - mean[..., None]
+    variance = np.einsum("...i,...i,...i->...", hist, centered, centered) / (n - 1).clip(min=1)
+    lo = (cumulative > ((n - 1) // 2)[..., None]).argmax(axis=-1)
+    hi = (cumulative > (n // 2)[..., None]).argmax(axis=-1)
+    minimum = (hist > 0).argmax(axis=-1)
+    maximum = 255 - (hist[..., ::-1] > 0).argmax(axis=-1)
+    stats = np.stack((mean, (lo + hi) / 2, minimum, maximum, np.sqrt(variance), variance), axis=-1)
+    stats[n == 0] = np.nan
+    return stats
+
+
+def _byte_intensities(samples, counts):
+    rows = np.repeat(np.arange(counts.size, dtype=np.int32) * 256, counts.ravel())
+    parts = counts.shape[1]
+    results = []
+    for channel in samples.T:
+        hist = np.bincount(rows + channel, minlength=counts.size * 256).reshape(-1, parts, 256)
+        if parts == 3:
+            exclusive, shared, cytoplasm = hist.transpose(1, 0, 2)
+            hist = np.stack((exclusive + shared, cytoplasm, shared + cytoplasm), axis=1)
+        results.append(_histogram_stats(hist))
+    return np.stack(results, axis=2)
+
+
+def _intensity_rows(samples, counts):
+    """CI Segmentation _intensity_row for batches of equally sized pixel selections."""
+    sizes = counts.sum(axis=1)
+    starts = sizes.cumsum() - sizes
+    if counts.shape[1] == 3:
+        exclusive, shared, cytoplasm = counts.T
+        starts = np.stack((starts, starts + exclusive + shared, starts + exclusive), axis=1)
+        sizes = np.stack((exclusive + shared, cytoplasm, shared + cytoplasm), axis=1)
+    starts, sizes = starts.ravel(), sizes.ravel()
+    output = np.full((len(sizes), samples.shape[1], 6), np.nan)
+    order = np.argsort(sizes)
+    for indices in np.split(order, np.flatnonzero(np.diff(sizes[order])) + 1):
+        n = sizes[indices[0]]
+        if n == 0:
+            continue
+        selected = samples[starts[indices, None] + np.arange(n)]
+        values = np.asarray(selected.transpose(0, 2, 1), dtype=np.float64, order="C")
+        mean = np.mean(values, axis=-1)
+        variance = np.var(values, axis=-1, ddof=1 if n > 1 else 0)
+        median = np.median(values, axis=-1, overwrite_input=True)
+        output[indices] = np.stack((mean, median, np.min(values, axis=-1), np.max(values, axis=-1),
+                                    np.sqrt(variance), variance), axis=-1)
+    return output.reshape(*counts.shape, samples.shape[1], 6)
+
+
+def measure_intensities(config):
+    parts = 3 if config["cells"] else 1
+    counts = np.fromfile("counts.bin", dtype=">i4").astype(np.int64).reshape(config["objects"], parts)
+    dtype = np.dtype("u1" if config["bytes"] == 1 else "<u2")
+    channels = config["channels"]
+    # Bound batch memory even if individual cells cover many pixels or channels.
+    ends = counts.sum(axis=1).cumsum() * channels
+    with open("samples.bin", "rb") as source, open("intensity.bin", "wb") as target:
+        i = 0
+        while i < len(counts):
+            limit = (ends[i - 1] if i else 0) + 4_194_304
+            stop = min(i + 1024, max(i + 1, int(ends.searchsorted(limit, side="right"))))
+            chunk = counts[i:stop]
+            n = int(chunk.sum())
+            samples = np.fromfile(source, dtype=dtype, count=n * channels).reshape(n, channels)
+            result = _byte_intensities(samples, chunk) if dtype.itemsize == 1 else _intensity_rows(samples, chunk)
+            result.astype(">f8").tofile(target)
+            i = stop
+        if source.read(1):
+            raise ValueError("Unexpected trailing intensity samples.")
+
+
 def main():
     if sys.argv[1] == "--microsam-session":
         microsam_session()
         return
     config = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+    if config["task"] == "intensity":
+        measure_intensities(config)
+        return
     if config["task"] == "expand_cells":
         expand_cells(config)
         return

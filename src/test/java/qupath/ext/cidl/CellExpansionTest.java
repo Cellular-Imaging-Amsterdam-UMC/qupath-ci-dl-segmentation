@@ -63,7 +63,7 @@ class CellExpansionTest {
         PathObject small = PathObjects.createDetectionObject(ROIs.createRectangleROI(538, 504, 2, 2, plane));
         PathObject edge = PathObjects.createDetectionObject(ROIs.createRectangleROI(480, 480, 8, 8, plane));
         var settings = new Prediction.Settings(Engine.STARDIST_QP, System.getenv("CI_DL_TEST_PYTHON"), "", "cpu",
-                null, 4, 0, null, 0, 0, 0, 3, 0, 0, false, false, false, false, null, false, 0, "um", 3.0, null);
+                null, 4, 0, null, 0, 0, 0, 3, 0, 0, false, false, false, false, null, false, 0, "um", 3.0, null, null);
         var log = new ArrayList<String>();
         var cells = Prediction.expandCells(new Job(log::add, true), data, List.of(region, region, region),
                 List.of(List.of(seed, small), List.of(), List.of(edge)), settings);

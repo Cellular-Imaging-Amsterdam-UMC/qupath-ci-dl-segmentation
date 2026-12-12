@@ -29,7 +29,8 @@ class PredictionMeasurementsTest {
             var output = Files.writeString(directory.resolve("spots.tsv"), "31\t31\t0.8\n");
             var spots = Prediction.readSpots(output, request, roi, 3);
             assertEquals(1, spots.size());
-            Prediction.addMeasurements(new Job(ignored -> {}), new ImageData<>(server), List.of(spots), 1.0);
+            var settings = new com.google.gson.Gson().fromJson("{\"engine\":\"SPOTIFLOW\",\"downsample\":1}", Prediction.Settings.class);
+            Prediction.addMeasurements(new Job(ignored -> {}), new ImageData<>(server), List.of(spots), settings);
             var measurements = spots.getFirst().getMeasurementList();
             assertEquals(0.8, measurements.get("Spotiflow: Probability"), 1e-6);
             assertTrue(measurements.getNames().stream().anyMatch(name -> name.contains("Area")));

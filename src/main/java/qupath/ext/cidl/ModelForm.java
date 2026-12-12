@@ -64,6 +64,7 @@ final class ModelForm {
     private final TextField radius = new TextField("2");
     private final TextField expansion = new TextField("0");
     private final ComboBox<ExpansionMethod> expansionMethod = expansionPicker();
+    private final ComboBox<IntensityMethod> intensityMethod = intensityPicker();
     private final TextField maxCellSizeRatio = new TextField(Double.toString(ExpansionCalibration.DEFAULT_MAX_CELL_SIZE_RATIO));
     private final TextField mean = new TextField("0");
     private final TextField gaussian = new TextField("0");
@@ -107,6 +108,7 @@ final class ModelForm {
         target.getSelectionModel().selectFirst();
         expansion.disableProperty().bind(annotations.selectedProperty().or(target.valueProperty().isEqualTo("Cells")));
         expansionMethod.disableProperty().bind(expansion.disableProperty());
+        intensityMethod.disableProperty().bind(measurements.selectedProperty().not().or(annotations.selectedProperty()));
         maxCellSizeRatio.disableProperty().bind(expansion.disableProperty());
         maxCellSizeRatio.setId("max-cell-size-ratio");
         maxCellSizeRatio.setTooltip(new Tooltip(ExpansionCalibration.MAX_CELL_SIZE_TOOLTIP));
@@ -223,19 +225,15 @@ final class ModelForm {
             add(advanced, ExpansionMethod.LABEL, expansionMethod);
             add(advanced, ExpansionCalibration.MAX_CELL_SIZE_LABEL, maxCellSizeRatio);
         }
+        if (!training)
+            add(advanced, IntensityMethod.LABEL, intensityMethod);
         if (engine != Engine.SPOTIFLOW) {
             add(advanced, "Mean filter radius (model pixels)", mean);
             add(advanced, "Gaussian blur sigma (model pixels)", gaussian);
         }
-        if (engine.usesPython(training)) {
-            add(advanced, "Python executable", pythonPicker());
+        add(advanced, "Python executable", pythonPicker());
+        if (engine.usesPython(training))
             add(advanced, "Compute device", device);
-        } else {
-            var picker = pythonPicker();
-            picker.disableProperty().bind(expansion.disableProperty()
-                    .or(expansionMethod.valueProperty().isEqualTo(ExpansionMethod.QUPATH)));
-            add(advanced, "Python for cell expansion", picker);
-        }
         var cards = new VBox(8, Workspace.card("Model & image input", input),
                 Workspace.card(training ? "Training settings" : "Prediction settings", parameters));
         var more = new TitledPane("Advanced settings", advanced);
@@ -261,6 +259,15 @@ final class ModelForm {
         } catch (IllegalArgumentException e) {
             return "";
         }
+    }
+
+    static ComboBox<IntensityMethod> intensityPicker() {
+        var picker = new ComboBox<IntensityMethod>();
+        picker.setId("intensity-method");
+        picker.getItems().setAll(IntensityMethod.values());
+        picker.setValue(IntensityMethod.AUTO);
+        picker.setTooltip(new Tooltip(IntensityMethod.HELP));
+        return picker;
     }
 
     static ComboBox<ExpansionMethod> expansionPicker() {
@@ -464,6 +471,7 @@ final class ModelForm {
             setExpansion(settings.expansion(), settings.expansionUnit());
             setValue(maxCellSizeRatio, settings.maxCellSizeRatio());
             expansionMethod.setValue(settings.expansionMethod() == null ? ExpansionMethod.AUTO : settings.expansionMethod());
+            intensityMethod.setValue(settings.intensityMethod() == null ? IntensityMethod.AUTO : settings.intensityMethod());
             if (settings.excludeBorder() != null)
                 excludeBorder.setSelected(settings.excludeBorder());
             if (settings.annotations() != null)
@@ -676,6 +684,7 @@ final class ModelForm {
         setExpansion(s.expansion(), s.expansionUnit());
         setValue(maxCellSizeRatio, s.maxCellSizeRatio());
         expansionMethod.setValue(s.expansionMethod());
+        intensityMethod.setValue(s.intensityMethod());
         mean.setText(Integer.toString(s.mean()));
         gaussian.setText(Double.toString(s.gaussian()));
         nms.setText(s.nms() == null ? "" : s.nms().toString());
@@ -705,7 +714,7 @@ final class ModelForm {
                 engine == Engine.STARDIST && !nms.getText().isBlank() ? decimal(nms, "Overlap threshold", 0, 1) : null,
                 cells, pixelSize(), "um",
                 spot || cells || annotations.isSelected() ? null : ExpansionCalibration.parseMaxCellSizeRatio(maxCellSizeRatio.getText()),
-                expansionMethod.getValue());
+                expansionMethod.getValue(), intensityMethod.getValue());
     }
 
     Training.Settings training(Path projectFolder) {
@@ -737,7 +746,7 @@ final class ModelForm {
     private String executable() {
         var value = python.getText().strip();
         if (!engine.usesPython(training))
-            return value; // Only needed if this job actually expands a large image.
+            return value; // StarDist-QP may need Python for expansion or measurements.
         if (value.isEmpty() || value.equals("python"))
             return "python";
         var path = Path.of(value).toAbsolutePath().normalize();

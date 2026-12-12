@@ -38,7 +38,7 @@ class ExpansionCalibrationTest {
                     .pixelSizeMicrons(calibration.getPixelWidthMicrons(), calibration.getPixelHeightMicrons()).build());
         var settings = new Prediction.Settings(Engine.CELLPOSE, "never executed", "never loaded", "cpu",
                 new Channels(new Channels.Choice(0, "Channel 1"), Channels.NONE), 1, 0, null, 0.4, 1, 1,
-                2.0, 0, 0, false, false, true, false, null, false, 0, "um", null, null);
+                2.0, 0, 0, false, false, true, false, null, false, 0, "um", null, null, null);
         var error = assertThrows(IllegalArgumentException.class, () ->
                 Prediction.compute(new Job(message -> fail("A backend started")), new ImageData<>(server), List.of(), settings));
         assertTrue(error.getMessage().contains("missing or implausible X/Y calibration"));
