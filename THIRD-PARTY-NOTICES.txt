@@ -12,3 +12,27 @@ qupath/ext/cidl/method-icons/ in the extension JAR.
 - InstanSeg, Apache 2.0. https://github.com/instanseg/instanseg/blob/414fbc9e8039c1d049cc27871d66409084ded21c/assets/instanseg_logo.png
 - Spotiflow, BSD 3-Clause. https://github.com/weigertlab/spotiflow/blob/b4f464552afc3424944a9c0fa60ac024e4013f1f/artwork/logo_squared.png
 - µSAM v1, MIT. https://github.com/computational-cell-analytics/micro-sam/blob/dab3082cf90076c12fb7b933f799e59787d43676/doc/logo/v1/logo.png
+
+The tiled cell expansion algorithm is adapted from CI Segmentation.
+https://github.com/Cellular-Imaging-Amsterdam-UMC/cisegmentation/tree/20294a1214cf66995af84404e49614f655eb1e69
+MIT License
+
+Copyright (c) 2026 Cellular Imaging, Amsterdam UMC
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

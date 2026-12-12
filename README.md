@@ -125,6 +125,24 @@ Stored presets and workflow settings that predate physical expansion retain
 their legacy pixel values. Editing a workflow step in a calibrated image
 converts its stored legacy value for display in micrometers.
 
+**Advanced settings → Cell expansion method** defaults to **Automatic**.
+With a positive expansion distance, the extension uses Python if the original
+image width **or** height exceeds 2048 pixels. At 2048 × 2048 or smaller it
+uses QuPath. The decision is per image, independent of the selected area and
+downsample. Choose **QuPath** or **Python** to fix the method for an entire
+experiment. Presets and workflow steps remember the selection. Older settings
+use Automatic. The run log identifies the method for each image.
+
+Python needs NumPy and SciPy in the engine's interpreter. For StarDist-QP,
+set **Python for cell expansion** in Advanced settings if needed. Standalone
+Full supplies these packages. The Python method assigns pixels to the nearest
+nucleus within the requested distance using the calibrated Euclidean distance
+transform from [CI Segmentation](https://github.com/Cellular-Imaging-Amsterdam-UMC/cisegmentation).
+It processes overlapping 512-pixel tiles and joins each label before tracing.
+Both methods produce QuPath cell detections with their original nucleus.
+Pixel-based boundaries can differ from QuPath's vector expansion, especially
+between nearby nuclei. Use a fixed method for directly comparable boundaries.
+
 Set **Maximum cell size (× nucleus)** in **Advanced settings** to cap the
 expanded boundary relative to the nucleus outline. The default of **3×**
 scales the linear dimensions of the outline. The requested distance, the

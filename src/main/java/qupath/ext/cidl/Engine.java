@@ -43,6 +43,17 @@ enum Engine {
         return training || this != STARDIST_QP;
     }
 
+    static String defaultPython(String engineId) {
+        String value = System.getenv("CI_DL_" + engineId.toUpperCase(Locale.ROOT).replace('-', '_') + "_PYTHON");
+        if (value != null) return value;
+        String base = System.getenv("QUPATH_BASE");
+        if (base != null) {
+            var path = Path.of(base, "PythonEnvs", "qupathenv", "python.exe");
+            if (Files.isRegularFile(path)) return path.toString();
+        }
+        return "";
+    }
+
     boolean browsesFolders(boolean training) {
         return this == SPOTIFLOW || this == STARDIST || this == STARDIST_QP && training
                 || this == INSTANSEG && !training;

@@ -34,9 +34,11 @@ final class Prediction {
                     double downsample, double diameter, Double threshold, double flowThreshold,
                     int minDistance, double spotRadius, double expansion, int mean, double gaussian,
                     boolean annotations, boolean excludeBorder, boolean measurements, boolean replaceSpots,
-                    Double nms, boolean cells, double pixelSize, String expansionUnit, Double maxCellSizeRatio) {
+                    Double nms, boolean cells, double pixelSize, String expansionUnit, Double maxCellSizeRatio,
+                    ExpansionMethod expansionMethod) {
         Settings {
             maxCellSizeRatio = ExpansionCalibration.maxCellSizeRatio(maxCellSizeRatio);
+            if (expansionMethod == null) expansionMethod = ExpansionMethod.AUTO;
         }
 
         boolean usesExpansion() {
@@ -47,7 +49,7 @@ final class Prediction {
             var local = engine.requireLocalModel(model, false);
             return new Settings(engine, python, local, device, channels, downsample, diameter, threshold,
                     flowThreshold, minDistance, spotRadius, expansion, mean, gaussian, annotations, excludeBorder,
-                    measurements, replaceSpots, nms, cells, pixelSize, expansionUnit, maxCellSizeRatio);
+                    measurements, replaceSpots, nms, cells, pixelSize, expansionUnit, maxCellSizeRatio, expansionMethod);
         }
     }
     private record Export(PatchIO.Patch patch, RegionRequest request, Path output) {}
@@ -102,8 +104,37 @@ final class Prediction {
         var channels = s.channels().resolve(image.getServer());
         var results = s.engine() == Engine.STARDIST_QP ? starDist(job, image, regions, s, channels.getFirst())
                 : runPython(job, image, regions, s, channels);
+        if (s.usesExpansion())
+            results = expandCells(job, image, regions, results, s);
         if (s.measurements())
             addMeasurements(job, image, results, s.downsample());
+        return results;
+    }
+
+    static List<List<PathObject>> expandCells(Job job, ImageData<BufferedImage> image, List<Region> regions,
+                                              List<List<PathObject>> nuclei, Settings s) throws Exception {
+        var server = image.getServer();
+        var calibration = server.getPixelCalibration();
+        boolean python = s.expansionMethod().usePython(server.getWidth(), server.getHeight());
+        job.log("Cell expansion · " + (python ? "Python (tiled)" : "QuPath")
+                + " · " + server.getWidth() + " × " + server.getHeight() + " px");
+        if (python)
+            return PythonExpansion.run(job, server, regions, nuclei, s);
+
+        var results = new ArrayList<List<PathObject>>();
+        for (int i = 0; i < regions.size(); i++) {
+            var area = regions.get(i).roi().getGeometry();
+            var cells = new ArrayList<PathObject>();
+            for (var object : nuclei.get(i)) {
+                job.check();
+                var nucleus = object.getROI();
+                var expanded = ExpansionCalibration.expand(nucleus.getGeometry(), s.expansion(),
+                        s.expansionUnit(), s.maxCellSizeRatio(), calibration);
+                var cell = GeometryTools.geometryToROI(clip(expanded, area), nucleus.getImagePlane());
+                cells.add(PathObjects.createCellObject(cell, nucleus, object.getPathClass(), object.getMeasurementList()));
+            }
+            results.add(cells.isEmpty() ? cells : CellTools.constrainCellOverlaps(cells));
+        }
         return results;
     }
 
@@ -191,7 +222,6 @@ final class Prediction {
         var labels = PatchIO.readLabels(job, e.output(), width, height);
         var rois = ContourTracing.createROIs(SimpleImages.createFloatImage(labels, width, height), e.request(), 1, -1);
         var parentGeometry = region.getGeometry();
-        var calibration = data.getServer().getPixelCalibration();
         var objects = new ArrayList<PathObject>();
         var pathClass = segmentationClass(s);
         for (var roi : rois.values()) {
@@ -204,19 +234,14 @@ final class Prediction {
             var nucleus = GeometryTools.geometryToROI(geometry, region.getImagePlane());
             if (s.annotations()) {
                 objects.add(PathObjects.createAnnotationObject(nucleus, pathClass));
-            } else if (s.usesExpansion()) {
-                var cell = ExpansionCalibration.expand(geometry, s.expansion(), s.expansionUnit(), s.maxCellSizeRatio(), calibration);
-                var cellRoi = GeometryTools.geometryToROI(clip(cell, parentGeometry), region.getImagePlane());
-                objects.add(PathObjects.createCellObject(cellRoi, nucleus, pathClass, null));
             } else {
                 objects.add(PathObjects.createDetectionObject(nucleus, pathClass));
             }
         }
-        return s.usesExpansion() && !objects.isEmpty()
-                ? CellTools.constrainCellOverlaps(objects) : objects;
+        return objects;
     }
 
-    private static Geometry clip(Geometry geometry, Geometry parent) {
+    static Geometry clip(Geometry geometry, Geometry parent) {
         return parent.covers(geometry) ? geometry : geometry.intersection(parent);
     }
 
@@ -285,18 +310,7 @@ final class Prediction {
                 var objects = (List<?>) invoke(detect, model, image, region.roi());
                 var retained = objects.stream().map(PathObject.class::cast)
                         .filter(object -> !s.excludeBorder() || !touchesImage(object.getROI(), image)).toList();
-                if (s.usesExpansion() && !retained.isEmpty()) {
-                    var calibration = image.getServer().getPixelCalibration();
-                    var area = region.roi().getGeometry();
-                    var cells = retained.stream().map(object -> {
-                        var nucleus = object.getROI();
-                        var expanded = ExpansionCalibration.expand(nucleus.getGeometry(), s.expansion(),
-                                s.expansionUnit(), s.maxCellSizeRatio(), calibration);
-                        var cell = GeometryTools.geometryToROI(clip(expanded, area), nucleus.getImagePlane());
-                        return (PathObject)PathObjects.createCellObject(cell, nucleus, object.getPathClass(), object.getMeasurementList());
-                    }).toList();
-                    results.add(CellTools.constrainCellOverlaps(cells));
-                } else results.add(retained);
+                results.add(retained);
             }
         } finally {
             if (model instanceof AutoCloseable closeable)

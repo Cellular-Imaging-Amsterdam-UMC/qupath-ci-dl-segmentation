@@ -7,6 +7,7 @@ import logging
 import math
 import os
 import re
+import struct
 import sys
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -609,11 +610,84 @@ def train_instanseg(config, device):
     print("Exported instanseg.pt for prediction and weights.pt for fine-tuning.")
 
 
+def _nucleus_tiles(source, offset, count, width, height, margin_x, margin_y, tile_size):
+    """Index tight QuPath masks in each tile that can receive their pixels."""
+    tiles = {}
+    for label in range(1, count + 1):
+        x, y, w, h = struct.unpack_from(">4i", source, offset)
+        offset += 16
+        mask = source[offset:offset + w * h].reshape(h, w)
+        offset += w * h
+        patch = label, x, y, mask
+        x0, x1 = max(x - margin_x, 0), min(x + w + margin_x, width)
+        y0, y1 = max(y - margin_y, 0), min(y + h + margin_y, height)
+        for ty in range(y0 // tile_size, (y1 - 1) // tile_size + 1):
+            for tx in range(x0 // tile_size, (x1 - 1) // tile_size + 1):
+                tiles.setdefault((ty, tx), []).append(patch)
+    return tiles, offset
+
+
+def _cell_runs(labels, x, y):
+    """Encode each nonzero span as (label, y, start x, exclusive end x)."""
+    first = np.ones(labels.shape, dtype=bool)
+    first[:, 1:] = labels[:, 1:] != labels[:, :-1]
+    rows, starts = np.nonzero(first)
+    ends = np.roll(starts, -1)
+    ends[ends == 0] = labels.shape[1]
+    ids = labels[rows, starts]
+    return np.column_stack((ids, rows + y, starts + x, ends + x))[ids != 0].astype(">i4")
+
+
+def expand_cells(config, tile_size=512):
+    """CI Segmentation's nearest-nucleus EDT with anisotropic tile margins."""
+    from scipy.ndimage import distance_transform_edt
+
+    width, height = config["width"], config["height"]
+    dx, dy, distance = config["dx"], config["dy"], config["distance"]
+    margin_x = math.ceil(distance / dx) + 1
+    margin_y = math.ceil(distance / dy) + 1
+    if min(width, tile_size + 2 * margin_x) * min(height, tile_size + 2 * margin_y) > 2**24:
+        raise ValueError("Cell expansion radius too large for a tile. Check calibration and distance.")
+    source = np.memmap("nuclei.bin", mode="r", dtype=np.uint8)
+    offset = 0
+    with open("cells.bin", "wb") as out:
+        for region, count in enumerate(config["counts"], 1):
+            tiles, offset = _nucleus_tiles(source, offset, count, width, height, margin_x, margin_y, tile_size)
+            for index, (ty, tx) in enumerate(sorted(tiles)):
+                if index % 100 == 0:
+                    print(f"Cell expansion · region {region} · tile {index + 1} of {len(tiles)}")
+                x, y = tx * tile_size, ty * tile_size
+                x1, y1 = min(x + tile_size, width), min(y + tile_size, height)
+                left, top = max(x - margin_x, 0), max(y - margin_y, 0)
+                right, bottom = min(x1 + margin_x, width), min(y1 + margin_y, height)
+                nuclei = np.zeros((bottom - top, right - left), dtype=np.int32)
+                for label, px, py, mask in tiles[ty, tx]:
+                    a, b = max(px, left), max(py, top)
+                    c, d = min(px + mask.shape[1], right), min(py + mask.shape[0], bottom)
+                    part = mask[b - py:d - py, a - px:c - px]
+                    target = nuclei[b - top:d - top, a - left:c - left]
+                    target[part != 0] = label
+                if not nuclei.any():
+                    continue
+                # Only the central tile is written. Neighbours contribute seeds from the halo.
+                distances, nearest = distance_transform_edt(nuclei == 0, sampling=(dy, dx), return_indices=True)
+                core = np.s_[y - top:y1 - top, x - left:x1 - left]
+                cells = nuclei[nearest[0][core], nearest[1][core]]
+                cells[distances[core] > distance] = 0
+                out.write(_cell_runs(cells, x, y).tobytes())
+            out.write(bytes(16))  # End of this region, including empty planes.
+    if offset != source.size:
+        raise ValueError("Unexpected trailing nucleus data.")
+
+
 def main():
     if sys.argv[1] == "--microsam-session":
         microsam_session()
         return
     config = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+    if config["task"] == "expand_cells":
+        expand_cells(config)
+        return
     logging.basicConfig(level=logging.INFO, format="%(name)s · %(message)s", stream=sys.stdout)
     device = select_device(config["device"])
     runners = {

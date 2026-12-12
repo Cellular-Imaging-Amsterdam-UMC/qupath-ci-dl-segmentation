@@ -45,19 +45,20 @@ final class ModelLibrary {
                    Double nms, Double diameter, Double flow, Integer mean, Double gaussian,
                    Integer minDistance, Double spotRadius, Double expansion, Boolean excludeBorder,
                    Boolean annotations, Boolean measurements, Boolean replaceSpots, String device, TrainingValues training,
-                   String expansionUnit, Double maxCellSizeRatio) {
+                   String expansionUnit, Double maxCellSizeRatio, ExpansionMethod expansionMethod) {
         static Options from(Prediction.Settings s) {
             return new Options(s.channels(), s.downsample(), s.pixelSize(), s.cells(), s.threshold(),
                     s.nms(), s.diameter(), s.flowThreshold(), s.mean(), s.gaussian(), s.minDistance(),
                     s.spotRadius(), s.expansion(), s.excludeBorder(), s.annotations(), s.measurements(),
                     s.replaceSpots(), s.device(), null, s.expansionUnit(),
-                    s.engine() == Engine.SPOTIFLOW ? null : s.maxCellSizeRatio());
+                    s.engine() == Engine.SPOTIFLOW ? null : s.maxCellSizeRatio(),
+                    s.engine() == Engine.SPOTIFLOW ? null : s.expansionMethod());
         }
 
         static Options from(Training.Settings s) {
             return new Options(s.channels(), s.downsample(), s.pixelSize(), null, null, null, s.diameter(), null,
                     s.mean(), s.gaussian(), null, null, null, null, null, null, null, s.device(),
-                    new TrainingValues(s.epochs(), s.learningRate(), s.batchSize(), s.minimumMasks(), s.crop(), s.sigma()), null, null);
+                    new TrainingValues(s.epochs(), s.learningRate(), s.batchSize(), s.minimumMasks(), s.crop(), s.sigma()), null, null, null);
         }
     }
 

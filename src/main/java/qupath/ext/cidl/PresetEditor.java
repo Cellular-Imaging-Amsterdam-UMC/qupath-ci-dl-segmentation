@@ -32,6 +32,7 @@ final class PresetEditor {
     private final TextField nms = number();
     private final TextField expansion = number();
     private final TextField maxCellSizeRatio = number();
+    private final ComboBox<ExpansionMethod> expansionMethod = ModelForm.expansionPicker();
     private String legacyExpansion;
     private final TextField mean = number();
     private final TextField blur = number();
@@ -178,7 +179,12 @@ final class PresetEditor {
                 add(grid, "Replace previous spots", replace);
             } else {
                 add(grid, "Cell expansion (µm)", expansion);
-                add(grid, ExpansionCalibration.MAX_CELL_SIZE_LABEL, maxCellSizeRatio);
+                var advanced = grid();
+                add(advanced, ExpansionMethod.LABEL, expansionMethod);
+                add(advanced, ExpansionCalibration.MAX_CELL_SIZE_LABEL, maxCellSizeRatio);
+                var pane = new TitledPane("Advanced settings", advanced);
+                pane.setExpanded(false);
+                grid.add(pane, 0, grid.getRowCount(), 2, 1);
                 if (legacyExpansion != null)
                     for (var node : grid.getChildren())
                         if (node instanceof Label label && label.getLabelFor() == expansion)
@@ -223,7 +229,8 @@ final class PresetEditor {
                 trainingMode ? null : state(measurements), !trainingMode && spot ? state(replace) : null,
                 deviceName, training, expansion.getText().equals(legacyExpansion) ? "px" : "um",
                 !trainingMode && !spot && !maxCellSizeRatio.getText().isBlank()
-                        ? ExpansionCalibration.parseMaxCellSizeRatio(maxCellSizeRatio.getText()) : null);
+                        ? ExpansionCalibration.parseMaxCellSizeRatio(maxCellSizeRatio.getText()) : null,
+                trainingMode || spot ? null : expansionMethod.getValue());
     }
 
     private Integer trainingCrop(Engine engine) {
@@ -241,6 +248,7 @@ final class PresetEditor {
         set(nms, saved.nms());
         set(expansion, saved.expansion());
         set(maxCellSizeRatio, saved.maxCellSizeRatio());
+        if (saved.expansionMethod() != null) expansionMethod.setValue(saved.expansionMethod());
         if (saved.expansion() != null && saved.expansion() > 0 && !"um".equals(saved.expansionUnit())) {
             legacyExpansion = expansion.getText();
             expansion.setTooltip(new javafx.scene.control.Tooltip(
