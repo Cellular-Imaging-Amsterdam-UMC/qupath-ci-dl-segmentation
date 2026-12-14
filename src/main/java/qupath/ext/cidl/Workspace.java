@@ -154,7 +154,7 @@ final class Workspace {
         context.getStyleClass().add("note");
         context.setWrapText(true);
         var headingText = new VBox(4, title, context);
-        var header = new HBox(10, WindowIcon.view(32), headingText);
+        var header = new HBox(10, WindowIcon.view(32), headingText, CiGuide.help());
         var localModels = CiUi.menu("Choose local model…");
         localModels.setId("ci-dl-load-local-model");
         HBox.setHgrow(headingText, Priority.ALWAYS);
