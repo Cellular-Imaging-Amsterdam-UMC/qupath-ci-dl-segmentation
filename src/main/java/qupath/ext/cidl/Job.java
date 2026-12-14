@@ -15,11 +15,60 @@ import java.util.Map;
 import java.util.concurrent.CancellationException;
 import java.util.function.Consumer;
 
-final class Job {
+final class Job implements AutoCloseable {
     private final Consumer<String> output;
     private final boolean headless;
     private volatile boolean cancelled;
     private Process process;
+    private Path session;
+    private String interpreter;
+    private java.io.BufferedWriter requests;
+    private BufferedReader replies;
+    private boolean batch;
+
+    void enableBatch() { batch=true; }
+
+    private void exchange(String executable, Path work, Map<String,Object> config) throws IOException {
+        if (session == null) {
+            session = Files.createTempDirectory("ci-seg-step-");
+            interpreter = executable;
+            var builder = pythonProcess(executable,session,"--workflow");
+            synchronized(this) {
+                check();
+                process=builder.start();
+            }
+            requests=process.outputWriter(StandardCharsets.UTF_8);
+            replies=process.inputReader(StandardCharsets.UTF_8);
+        }
+        if (!interpreter.equals(executable)) throw new IOException("Inconsistent Python environment in one workflow step.");
+        var done="CI_DONE_"+java.util.UUID.randomUUID();
+        requests.write(new Gson().toJson(Map.of("work",work.toAbsolutePath().toString(),"config",config,"done",done)));
+        requests.newLine();
+        requests.flush();
+        String last="";
+        for(String line; (line=replies.readLine())!=null;) {
+            check();
+            if(done.equals(line)) return;
+            if(!line.isBlank()) {log(line);last=line;}
+        }
+        check();
+        throw new IOException("Python stopped during "+config.get("task")+". "+last);
+    }
+
+    @Override public void close() {
+        if(session==null) return;
+        try {
+            if(requests!=null) requests.close();
+            if(process!=null) process.waitFor(5,java.util.concurrent.TimeUnit.SECONDS);
+        } catch(InterruptedException e) {Thread.currentThread().interrupt();}
+        catch(IOException ignored) { /* Already closed after a failure or Stop. */ }
+        finally {
+            if(process!=null && process.isAlive())terminate(process);
+            if(replies!=null)try{replies.close();}catch(IOException ignored){}
+            cleanup(session,this::log);
+        }
+    }
+
 
     Job(Consumer<String> output) { this(output, false); }
 
@@ -55,6 +104,10 @@ final class Job {
 
     void python(String executable, Path work, Map<String, Object> config) throws IOException, InterruptedException {
         check();
+        if(batch) {
+            exchange(executable,work,config);
+            return;
+        }
         var manifest = work.resolve("job.json");
         Files.writeString(manifest, new Gson().toJson(config));
         var builder = pythonProcess(executable, work, manifest.toString());

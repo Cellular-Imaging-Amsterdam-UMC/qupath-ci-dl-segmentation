@@ -60,8 +60,13 @@ public final class WorkflowSegmentation {
                                        ImageData<BufferedImage> image, JsonObject previous) {
         var gson = new Gson();
         var saved = previous.isEmpty() ? null : settings(previous);
-        var result = Workspace.workflow(gui, owner, image, saved != null && saved.engine() != null ? saved : null);
-        return result == null ? null : gson.toJsonTree(result).getAsJsonObject();
+        var replace = new javafx.beans.property.SimpleBooleanProperty(previous.has("replacePrevious")
+                && previous.get("replacePrevious").getAsBoolean());
+        var result = Workspace.workflow(gui, owner, image, saved != null && saved.engine() != null ? saved : null,replace);
+        if (result == null) return null;
+        var json = gson.toJsonTree(result).getAsJsonObject();
+        json.addProperty("replacePrevious",replace.get());
+        return json;
     }
 
     public static List<ProjectImageEntry<BufferedImage>> run(QuPathGUI gui, Project<BufferedImage> project,
@@ -81,34 +86,50 @@ public final class WorkflowSegmentation {
                 }
             }
         }
-        for (int i = 0; i < images.size(); i++) {
-            if (cancelled.getAsBoolean()) throw new CancellationException();
-            var entry = images.get(i);
-            final int index = i;
-            var job = new Job(message -> progress.accept((double)index / images.size(), entry.getImageName() + " · " + message), gui == null);
-            var monitor = Thread.ofVirtual().start(() -> {
-                try {
-                    while (!cancelled.getAsBoolean()) Thread.sleep(100);
-                    job.cancel();
-                } catch (InterruptedException ignored) {}
-            });
-            var data = entry.readImageData();
-            try (var server = data.getServer()) {
-                var areas = workflowRegions(data);
-                Prediction.run(job, data, areas, s, folder.getFileName().toString());
-                if (cancelled.getAsBoolean()) throw new CancellationException();
-                var path = new java.util.concurrent.FutureTask<>(() -> {
-                    if (cancelled.getAsBoolean() || gui != null && gui.getProject() != project) throw new CancellationException();
-                    entry.saveImageData(data);
-                    return null;
-                });
-                if (gui == null) path.run(); else javafx.application.Platform.runLater(path);
-                path.get();
-            } finally {
-                monitor.interrupt();
+        var index = new java.util.concurrent.atomic.AtomicInteger();
+        var runs = folder.toAbsolutePath().normalize().getParent().getParent();
+        String owner = runs!=null && runs.endsWith("runs") && runs.getParent()!=null
+                ? runs.getParent().getFileName().toString() : null;
+        String id = folder.getFileName().toString();
+        boolean replace=settings.has("replacePrevious") && settings.get("replacePrevious").getAsBoolean();
+        if(replace && owner==null) throw new IllegalArgumentException("Replacement requires a workflow run directory.");
+        var job = new Job(message -> {
+            int i=index.get();
+            if(i<images.size())progress.accept((double)i/images.size(),images.get(i).getImageName()+" · "+message);
+        }, gui == null);
+        if (images.size()>1) job.enableBatch();
+        var monitor = Thread.ofVirtual().start(() -> {
+            try {
+                while (!cancelled.getAsBoolean()) Thread.sleep(100);
+                job.cancel();
+            } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+        });
+        try (job) {
+            for (int i=0;i<images.size();i++) {
+                index.set(i);
+                if(cancelled.getAsBoolean())throw new CancellationException();
+                var entry=images.get(i);
+                var data=entry.readImageData();
+                try (var server=data.getServer()) {
+                    if (replace) {
+                        var old=data.getHierarchy().getDetectionObjects().stream().filter(o ->
+                                id.equals(o.getMetadata().get("CI Workflow step"))
+                                && owner.equals(o.getMetadata().get("CI Workflow name"))).toList();
+                        if (!old.isEmpty()) data.getHierarchy().removeObjects(old,true);
+                    }
+                    var areas=workflowRegions(data);
+                    Prediction.run(job,data,areas,s,id,owner);
+                    job.check();
+                    job.apply(()->{
+                        if(cancelled.getAsBoolean() || gui!=null && gui.getProject()!=project)
+                            throw new CancellationException();
+                        try { entry.saveImageData(data); }
+                        catch(java.io.IOException ex){throw new java.io.UncheckedIOException(ex);}
+                    });
+                }
+                progress.accept((double)(i+1)/images.size(),entry.getImageName()+" · Saved");
             }
-            progress.accept((double)(i + 1) / images.size(), entry.getImageName() + " · Saved");
-        }
+        } finally { monitor.interrupt(); }
         return images;
     }
 

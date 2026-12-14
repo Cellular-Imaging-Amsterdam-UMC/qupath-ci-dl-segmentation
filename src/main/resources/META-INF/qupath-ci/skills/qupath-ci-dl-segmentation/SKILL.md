@@ -11,6 +11,8 @@ Use `SEGMENTATION` with a model and channel names valid in the input set. Choose
 
 For nucleus-to-cell expansion set a positive `expansion` with `expansionUnit` set to `um` on calibrated images. Leave `expansionMethod` at `AUTO` unless the user requests one method. Automatic chooses Python when either full-resolution axis exceeds 2048 pixels and QuPath otherwise. The `PYTHON` and `QUPATH` overrides in Advanced settings fix the method for every image. Python needs NumPy and SciPy, including for StarDist-QP expansion. Both methods return QuPath cells with nuclei and respect `maxCellSizeRatio` (default 3).
 
+When running multiple images in one SEGMENTATION step, the workflow loads one model into a step-local Python worker. Keep the same interpreter, device and model for all images in the step. Separate steps use different workers. Use optional `replacePrevious: true` only when replacing earlier tagged detections and cells of the same workflow name and step ID is intended. This does not clear unrelated objects. A workflow with two segmentation steps can send both OBJECTS outputs to EXTRA_MEASUREMENTS for assignment. Select cell expansion for the target branch and keep the child branch as detections.
+
 ## Reference
 
 https://cellular-imaging-amsterdam-umc.github.io/qupath-ci-catalog/extensions.html#dl-segmentation

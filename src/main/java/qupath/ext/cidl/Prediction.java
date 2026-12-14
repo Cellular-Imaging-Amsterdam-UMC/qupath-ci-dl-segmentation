@@ -61,6 +61,11 @@ final class Prediction {
 
     static void run(Job job, ImageData<BufferedImage> image, List<Region> regions, Settings s, String workflowStep)
             throws Exception {
+        run(job,image,regions,s,workflowStep,null);
+    }
+
+    static void run(Job job, ImageData<BufferedImage> image, List<Region> regions, Settings s, String workflowStep,
+                    String workflowName) throws Exception {
         var results = compute(job, image, regions, s);
         job.apply(() -> {
             var hierarchy = image.getHierarchy();
@@ -82,6 +87,7 @@ final class Prediction {
                 }
                 for (var object : objects) {
                     if (workflowStep != null) object.getMetadata().put(WORKFLOW_STEP, workflowStep);
+                    if (workflowName != null) object.getMetadata().put("CI Workflow name",workflowName);
                     hierarchy.addObjectBelowParent(parent, object, false);
                 }
                 if (s.engine() == Engine.SPOTIFLOW) {

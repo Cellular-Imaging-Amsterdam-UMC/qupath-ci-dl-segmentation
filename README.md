@@ -9,6 +9,12 @@ A Java extension with two English-language workspaces under **Extensions → CI 
 | Prediction | Cellpose 3.x, Cellpose-SAM 4+, StarDist, StarDist-QP, InstanSeg, Spotiflow |
 | Training | Cellpose 3.x, Cellpose-SAM 4+, StarDist, StarDist-QP, InstanSeg, Spotiflow |
 
+## Workflow batches
+
+CI Workflow keeps one Python process per multi-image segmentation step. InstanSeg, StarDist PyTorch, Cellpose and Spotiflow reuse weights between fields. Each field is still read, segmented and saved separately. The process ends after the step or on Stop. StarDist-QP remains a Java backend.
+
+Enable **Replace detections previously created by this step** to rerun a saved workflow. The replacement scope is the combination of workflow name and step ID. It covers tagged detections and cells only. Earlier untagged results, manual objects, annotations and results from renamed workflows remain. Choose unique workflow names. Check the existing project before combining this option with broader cleanup at the input.
+
 ## Install
 
 1. Open QuPath 0.7 and install the extension JAR from [Releases](https://github.com/Cellular-Imaging-Amsterdam-UMC/qupath-ci-dl-segmentation/releases). Restart QuPath.

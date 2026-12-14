@@ -22,7 +22,7 @@ jobs:
         env:
           CI_DL_TEST_PYTHON: python
       - run: python3 -m py_compile src/main/resources/qupath/ext/cidl/backend.py
-      - run: python src/test/python/test_expansion.py
+      - run: python -m unittest discover src/test/python
       - uses: actions/upload-artifact@v6
         with:
           name: qupath-ci-dl-segmentation

@@ -101,10 +101,26 @@ def cellpose_channels(patch):
     return [1, 2] if patch["channels"] == 2 else [0, 0]
 
 
+_session = None
+
+
+def step_model(config, device, factory):
+    """Reuse weights within one workflow step only. Never cache pixels or masks."""
+    if _session is None:
+        return factory()
+    key = config["engine"], config["model"], str(device)
+    if not _session:
+        _session[key] = factory()
+        print("CI_MODEL_READY", key[0], flush=True)
+    if key not in _session:
+        raise ValueError("The workflow changed model within a step.")
+    return _session[key]
+
+
 def predict_cellpose(config, device):
     sam = config["engine"] == "cellpose-sam"
     module, installed = cellpose_api(sam)
-    model = cellpose_model(config, device, module, installed, sam)
+    model = step_model(config, device, lambda: cellpose_model(config, device, module, installed, sam))
     for index, patch in enumerate(config["patches"], 1):
         print(f"Cellpose region {index} of {len(config['patches'])}")
         data = load_image(patch, config)
@@ -217,7 +233,7 @@ def spotiflow_model(config, device):
 
 
 def predict_spotiflow(config, device):
-    model = spotiflow_model(config, device)
+    model = step_model(config, device, lambda: spotiflow_model(config, device))
     for index, patch in enumerate(config["patches"], 1):
         print(f"Spotiflow region {index} of {len(config['patches'])}")
         points, details = model.predict(
@@ -286,7 +302,7 @@ def patch_pixel_size(patch, config):
 def predict_stardist(config, device):
     from cistardist_pytorch import StarDist2D
 
-    model = StarDist2D.from_folder(config["model"], device=device)
+    model = step_model(config, device, lambda: StarDist2D.from_folder(config["model"], device=device))
     print(f"StarDist PyTorch · {config['model']} · {device}")
     for index, patch in enumerate(config["patches"], 1):
         print(f"StarDist region {index} of {len(config['patches'])}")
@@ -304,8 +320,11 @@ def predict_instanseg(config, device):
         path /= "instanseg.pt"
     if not path.is_file():
         raise FileNotFoundError("Choose a local InstanSeg model folder or instanseg.pt file.")
-    script = torch.jit.load(str(path), map_location="cpu")
-    model = InstanSeg(script, device=device, verbosity=0)
+    def create():
+        script = torch.jit.load(str(path), map_location="cpu")
+        return script, InstanSeg(script, device=device, verbosity=0)
+
+    script, model = step_model(config, device, create)
     cells = config.get("cells", False)
     if cells and not script.cells_and_nuclei:
         raise ValueError("Choose an InstanSeg model with a cell output for the Cells target.")
@@ -766,7 +785,23 @@ def main():
     if sys.argv[1] == "--microsam-session":
         microsam_session()
         return
-    config = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+    if sys.argv[1] == "--workflow":
+        global _session
+        _session = {}
+        home = Path.cwd()
+        for request in sys.stdin:
+            job = json.loads(request)
+            try:
+                os.chdir(job["work"])
+                dispatch(job["config"])
+            finally:
+                os.chdir(home)
+            print("\n" + job["done"], flush=True)
+        return
+    dispatch(json.loads(Path(sys.argv[1]).read_text(encoding="utf-8")))
+
+
+def dispatch(config):
     if config["task"] == "intensity":
         measure_intensities(config)
         return

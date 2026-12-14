@@ -63,6 +63,8 @@ final class Workspace {
     private final QuPathGUI qupath;
     private final ImageData<BufferedImage> workflowImage;
     private Prediction.Settings workflowResult;
+    private final javafx.scene.control.CheckBox replacePrior = new javafx.scene.control.CheckBox(
+            "Replace detections previously created by this step");
     private final boolean training;
     private final Stage stage = new Stage();
     private final TabPane tabs = new TabPane();
@@ -243,6 +245,11 @@ final class Workspace {
         log.setMaxHeight(logHeight);
         log.getStyleClass().add("runtime-log");
         if (workflowImage == null) content.getChildren().add(card("Run log", log));
+        else {
+            replacePrior.setTooltip(new javafx.scene.control.Tooltip(
+                    "Only detections and cells tagged with the same workflow name and step ID are replaced. Manual objects and annotations are kept."));
+            content.getChildren().add(replacePrior);
+        }
         if (loss != null)
             content.getChildren().add(loss.content());
         content.getStyleClass().add("workspace-body");
@@ -308,7 +315,8 @@ final class Workspace {
         updateContext();
     }
 
-    static Prediction.Settings workflow(QuPathGUI gui, javafx.stage.Window owner, ImageData<BufferedImage> image, Prediction.Settings saved) {
+    static Prediction.Settings workflow(QuPathGUI gui, javafx.stage.Window owner, ImageData<BufferedImage> image,
+                                        Prediction.Settings saved, javafx.beans.property.BooleanProperty replace) {
         var paths = new EnumMap<Engine, StringProperty>(Engine.class);
         for (var engine : Engine.values())
             paths.put(engine, new javafx.beans.property.SimpleStringProperty(ModelForm.pythonPreference(engine).get()));
@@ -321,7 +329,9 @@ final class Workspace {
                     .findFirst().ifPresent(workspace.tabs.getSelectionModel()::select);
             workspace.refreshRunAvailability();
         }
+        workspace.replacePrior.setSelected(replace.get());
         workspace.stage.showAndWait();
+        replace.set(workspace.replacePrior.isSelected());
         return workspace.workflowResult;
     }
 
