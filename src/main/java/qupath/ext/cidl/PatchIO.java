@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.function.IntToDoubleFunction;
 
 final class PatchIO {
-    private static final long MAX_PIXELS = 16_777_216L;
+    static final long MAX_PIXELS = 16_777_216L;
 
     record Patch(String image, String target, String split, int width, int height, int channels, Double pixelSize) {
         Patch(String image, String target, String split, int width, int height, int channels) {

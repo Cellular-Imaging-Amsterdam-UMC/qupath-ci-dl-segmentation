@@ -18,3 +18,5 @@ When running multiple images in one SEGMENTATION step, the workflow loads one mo
 https://cellular-imaging-amsterdam-umc.github.io/qupath-ci-catalog/extensions.html#dl-segmentation
 
 - SEGMENTATION (IMAGES → OBJECTS, MEASUREMENTS) https://cellular-imaging-amsterdam-umc.github.io/qupath-ci-catalog/workflow.html#step-segmentation
+
+Python batch predictions use automatic overlapping XY tiles up to 2048 × 2048 including context. Repeated allocation errors can reduce the size to 512. No manual tiling annotations or cleanup script are needed. Check the original calibration and object measurements.

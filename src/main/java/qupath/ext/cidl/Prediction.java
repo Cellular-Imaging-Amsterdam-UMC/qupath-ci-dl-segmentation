@@ -197,17 +197,31 @@ final class Prediction {
 
     private static List<List<PathObject>> runPython(Job job, ImageData<BufferedImage> image,
             List<Region> regions, Settings s, List<Integer> channels) throws Exception {
+        var server=image.getServer();
+        int max=PredictionTiles.limit(server,channels.size(),Runtime.getRuntime().maxMemory());
+        var results=new ArrayList<List<PathObject>>();
+        boolean local=!job.isBatch();
+        if(local)job.enableBatch();
+        try {
+            for(int i=0;i<regions.size();i++){
+                var region=regions.get(i);
+                job.log("Predicting region "+(i+1)+" of "+regions.size());
+                var area=PredictionTiles.bounds(server,region.roi(),s.downsample());
+                results.add(PredictionTiles.run(job,area,Math.min(max,job.predictionLimit),s.engine()!=Engine.SPOTIFLOW,
+                        request->predictPatch(job,image,region,s,channels,request)));
+            }
+            return results;
+        } finally {
+            if(local)job.close();
+        }
+    }
+
+    private static List<PathObject> predictPatch(Job job,ImageData<BufferedImage> image,
+            Region region,Settings s,List<Integer> channels,RegionRequest request) throws Exception {
         var work = Files.createTempDirectory("qupath-ci-predict-");
         try {
-            var exports = new ArrayList<Export>();
-            for (var region : regions) {
-                job.check();
-                int index = exports.size() + 1;
-                job.log("Exporting region " + index + " of " + regions.size() + "…");
-                var request = PatchIO.request(image.getServer(), region.roi(), s.downsample());
-                var patch = PatchIO.export(job, image.getServer(), request, channels, work.resolve(index + ".image"));
-                exports.add(new Export(patch, request, work.resolve(index + ".prediction")));
-            }
+            var patch=PatchIO.export(job,image.getServer(),request,channels,work.resolve("tile.image"));
+            var export=new Export(patch,request,work.resolve("tile.prediction"));
             var config = new LinkedHashMap<String, Object>();
             config.put("task", "predict");
             config.put("engine", s.engine().id);
@@ -223,17 +237,11 @@ final class Prediction {
             config.put("nms", s.nms());
             config.put("cells", s.cells());
             config.put("pixel_size", s.pixelSize() * s.downsample());
-            config.put("patches", exports.stream().map(e -> e.patch().target(e.output(), "prediction")).toList());
+            config.put("patches",List.of(patch.target(export.output(),"prediction")));
             job.python(s.python(), work, config);
-            var results = new ArrayList<List<PathObject>>();
-            for (int i = 0; i < regions.size(); i++) {
-                job.check();
-                var export = exports.get(i);
-                var roi = regions.get(i).roi();
-                results.add(s.engine() == Engine.SPOTIFLOW ? readSpots(export.output(), export.request(), roi, s.spotRadius())
-                        : readMasks(job, export, roi, image, s));
-            }
-            return results;
+            job.check();
+            return s.engine()==Engine.SPOTIFLOW ? readSpots(export.output(),request,region.roi(),s.spotRadius())
+                    : readMasks(job,export,region.roi(),image,s);
         } finally {
             Job.cleanup(work, job::log);
         }

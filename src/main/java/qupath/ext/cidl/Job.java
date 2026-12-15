@@ -25,8 +25,10 @@ final class Job implements AutoCloseable {
     private java.io.BufferedWriter requests;
     private BufferedReader replies;
     private boolean batch;
+    int predictionLimit=PredictionTiles.MAX_SIDE;
 
     void enableBatch() { batch=true; }
+    boolean isBatch() { return batch; }
 
     private void exchange(String executable, Path work, Map<String,Object> config) throws IOException {
         if (session == null) {
@@ -45,17 +47,18 @@ final class Job implements AutoCloseable {
         requests.write(new Gson().toJson(Map.of("work",work.toAbsolutePath().toString(),"config",config,"done",done)));
         requests.newLine();
         requests.flush();
-        String last="";
+        String last="",memoryFailure="";
         for(String line; (line=replies.readLine())!=null;) {
             check();
             if(done.equals(line)) return;
-            if(!line.isBlank()) {log(line);last=line;}
+            if(!line.isBlank()) {log(line);last=line;if(PredictionTiles.retryable(line))memoryFailure=line;}
         }
         check();
-        throw new IOException("Python stopped during "+config.get("task")+". "+last);
+        throw new IOException("Python stopped during "+config.get("task")+". "+(memoryFailure.isEmpty()?last:memoryFailure));
     }
 
     @Override public void close() {
+        batch=false;
         if(session==null) return;
         try {
             if(requests!=null) requests.close();
@@ -66,6 +69,7 @@ final class Job implements AutoCloseable {
             if(process!=null && process.isAlive())terminate(process);
             if(replies!=null)try{replies.close();}catch(IOException ignored){}
             cleanup(session,this::log);
+            session=null;requests=null;replies=null;process=null;interpreter=null;
         }
     }
 
