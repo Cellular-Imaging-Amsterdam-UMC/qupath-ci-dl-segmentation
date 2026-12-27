@@ -11,6 +11,28 @@ BACKEND = Path(__file__).resolve().parents[2] / "main/resources/qupath/ext/cidl/
 
 
 class WorkflowSessionTest(unittest.TestCase):
+    def test_stardist_outlier_verification(self):
+        import numpy as np
+        spec = importlib.util.spec_from_file_location("ci_backend", BACKEND)
+        backend = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(backend)
+        valid = np.zeros((32, 32), dtype=np.int32)
+        valid[3:7, 5:9] = 1
+        point = valid.copy()
+        point[25, 30] = 2
+        full = np.ones_like(valid)
+
+        def infer(*masks):
+            sequence = iter(masks)
+            return backend.verified_stardist(lambda: (next(sequence), {}), valid.shape)
+
+        for outlier in (full, point):
+            np.testing.assert_array_equal(infer(outlier, valid, valid), valid)
+        np.testing.assert_array_equal(infer(point, point), point)
+        np.testing.assert_array_equal(infer(valid), valid)
+        with self.assertRaises(RuntimeError):
+            infer(full, point, valid)
+
     def test_isolated_step_model(self):
         spec = importlib.util.spec_from_file_location("ci_backend", BACKEND)
         backend = importlib.util.module_from_spec(spec)

@@ -72,6 +72,11 @@ final class Prediction {
     static void run(Job job, ImageData<BufferedImage> image,List<Region> regions,Settings s,String workflowStep,
                     String workflowName,long[] phases)throws Exception{
         var results = compute(job, image, regions, s, phases);
+        attach(job,image,regions,s,workflowStep,workflowName,results);
+    }
+
+    static void attach(Job job, ImageData<BufferedImage> image,List<Region> regions,Settings s,String workflowStep,
+                       String workflowName,List<List<PathObject>> results)throws Exception {
         job.apply(() -> {
             var hierarchy = image.getHierarchy();
             for (var region : regions) {
@@ -117,6 +122,18 @@ final class Prediction {
     private static List<List<PathObject>> compute(Job job,ImageData<BufferedImage> image,List<Region> regions,
             Settings s,long[] phases)throws Exception{
         long started=System.nanoTime();
+        var results = infer(job,image,regions,s);
+        long measured=System.nanoTime();
+        if (phases!=null)phases[1]+=measured-started;
+        if (s.measurements()){
+            addMeasurements(job, image, results, s);
+            if(phases!=null)phases[2]+=System.nanoTime()-measured;
+        }
+        return results;
+    }
+
+    static List<List<PathObject>> infer(Job job,ImageData<BufferedImage> image,List<Region> regions,Settings s)
+            throws Exception {
         validateExpansion(image, s);
         s = s.withLocalModel();
         var channels = s.channels().resolve(image.getServer());
@@ -124,12 +141,6 @@ final class Prediction {
                 : runPython(job, image, regions, s, channels);
         if (s.usesExpansion())
             results = expandCells(job, image, regions, results, s);
-        long measured=System.nanoTime();
-        if (phases!=null)phases[1]+=measured-started;
-        if (s.measurements()){
-            addMeasurements(job, image, results, s);
-            if(phases!=null)phases[2]+=System.nanoTime()-measured;
-        }
         return results;
     }
 
@@ -171,6 +182,15 @@ final class Prediction {
         var calibration = server.getPixelCalibration();
         var objects = results.stream().flatMap(List::stream).toList();
         if (objects.isEmpty()) return;
+        if (settings.intensityMethod().useHistogram(server, objects, settings.downsample())) {
+            job.log("Intensity measurements · Fast histogram · " + objects.size() + " objects");
+            for (var object:objects) {
+                job.check();
+                ObjectMeasurements.addShapeMeasurements(object, calibration);
+            }
+            PythonIntensity.histogram(job,server,objects);
+            return;
+        }
         boolean python = settings.intensityMethod().usePython(server, objects, settings.downsample());
         job.log("Intensity measurements · " + (python ? "Python" : "QuPath") + " · " + objects.size() + " objects");
         if (python) {

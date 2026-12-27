@@ -14,6 +14,10 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.ExecutionException;
+import qupath.lib.objects.PathObject;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 
@@ -73,10 +77,10 @@ public final class WorkflowSegmentation {
             List<ProjectImageEntry<BufferedImage>> images, JsonObject settings, Path folder,
             BooleanSupplier cancelled, BiConsumer<Double, String> progress) throws Exception {
         if (settings.isEmpty()) throw new IllegalArgumentException("Configure the segmentation step before running.");
-        var s = settings(settings);
-        if (s.engine() == null)
+        var saved = settings(settings);
+        if (saved.engine() == null)
             throw new IllegalArgumentException("Choose a supported segmentation method in Settings.");
-        s = s.withLocalModel();
+        var s = saved.withLocalModel();
         if (s.usesExpansion()) {
             for (var entry : images) {
                 if (cancelled.getAsBoolean()) throw new CancellationException();
@@ -98,22 +102,33 @@ public final class WorkflowSegmentation {
             if(i<images.size())progress.accept((double)i/images.size(),images.get(i).getImageName()+" · "+message);
         }, gui == null);
         if (images.size()>1) job.enableBatch();
+        // The background measurement pass has no Python work and must not log
+        // a previous field against the index of the current inference.
+        var measurementJob=new Job(ignored->{},true);
         var monitor = Thread.ofVirtual().start(() -> {
             try {
                 while (!cancelled.getAsBoolean()) Thread.sleep(100);
+                measurementJob.cancel();
                 job.cancel();
             } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
         });
-        long[] phases=new long[4];
+        long[] phases=new long[5];
         var details=new JsonArray();
-        try (job) {
+        // One producer owns the Python session. Only detached, bounded histogram
+        // measurements run in parallel. Attach and save in the original order.
+        Pending pending=null;
+        int pipelined=0;
+        var worker=Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().name("ci-dl-measure").factory());
+        try (job; measurementJob; worker) {
             for (int i=0;i<images.size();i++) {
                 index.set(i);
                 if(cancelled.getAsBoolean())throw new CancellationException();
                 var entry=images.get(i);
                 long opened=System.nanoTime();
                 var data=entry.readImageData();
-                try (var server=data.getServer()) {
+                boolean transferred=false;
+                try {
+                    var server=data.getServer();
                     if (replace) {
                         var old=data.getHierarchy().getDetectionObjects().stream().filter(o ->
                                 id.equals(o.getMetadata().get("CI Workflow step"))
@@ -121,34 +136,97 @@ public final class WorkflowSegmentation {
                         if (!old.isEmpty()) data.getHierarchy().removeObjects(old,true);
                     }
                     var areas=workflowRegions(data);
-                    phases[0]+=System.nanoTime()-opened;
-                    Prediction.run(job,data,areas,s,id,owner,phases);
-                    var counts=new java.util.TreeMap<Integer,Integer>();
-                    for(int t=0;t<server.nTimepoints();t++)counts.put(t+1,0);
-                    for(var obj:data.getHierarchy().getDetectionObjects())
-                        if(id.equals(obj.getMetadata().get("CI Workflow step")) && obj.hasROI())
-                            counts.merge(obj.getROI().getT()+1,1,Integer::sum);
-                    var detail=new JsonObject();detail.addProperty("image",entry.getImageName());
-                    detail.add("detectionsByFrame",new Gson().toJsonTree(counts));details.add(detail);
-                    long saving=System.nanoTime();
-                    job.check();
-                    job.apply(()->{
-                        if(cancelled.getAsBoolean() || gui!=null && gui.getProject()!=project)
-                            throw new CancellationException();
-                        try { entry.saveImageData(data); }
-                        catch(java.io.IOException ex){throw new java.io.UncheckedIOException(ex);}
-                    });
-                    phases[3]+=System.nanoTime()-saving;
+                    long started=System.nanoTime();
+                    phases[0]+=started-opened;
+                    var results=Prediction.infer(job,data,areas,s);
+                    long predicted=System.nanoTime();
+                    phases[1]+=predicted-started;
+                    if(pending!=null){
+                        var previous=pending;
+                        pending=null;
+                        index.set(i-1);
+                        previous.save(job,gui,project,s,id,owner,details,phases,opened,predicted,cancelled);
+                        index.set(i);
+                        progress.accept((double)i/images.size(),previous.entry().getImageName()+" · Saved");
+                    }
+                    boolean parallel=s.measurements() && i+1<images.size() && server.nTimepoints()==1 &&
+                            server.nZSlices()==1 && server.getWidth()<=2048 && server.getHeight()<=2048 &&
+                            server.nChannels()<=16 && Runtime.getRuntime().maxMemory()>=2L*1024*1024*1024 &&
+                            !"cpu".equalsIgnoreCase(s.device()) && !Boolean.getBoolean("qupath.ci.serialFields") &&
+                            s.intensityMethod().useHistogram(server,results.stream().flatMap(List::stream).toList(),s.downsample());
+                    if(parallel){
+                        var task=worker.submit(()->{
+                            long start=System.nanoTime();
+                            Prediction.addMeasurements(measurementJob,data,results,s);
+                            return new Interval(start,System.nanoTime());
+                        });
+                        pending=new Pending(entry,data,areas,results,task);
+                        transferred=true;
+                        pipelined++;
+                    }else{
+                        if(s.measurements()){
+                            long start=System.nanoTime();
+                            Prediction.addMeasurements(job,data,results,s);
+                            phases[2]+=System.nanoTime()-start;
+                        }
+                        var ready=new Pending(entry,data,areas,results,null);
+                        transferred=true;
+                        ready.save(job,gui,project,s,id,owner,details,phases,0,0,cancelled);
+                        progress.accept((double)(i+1)/images.size(),entry.getImageName()+" · Saved");
+                    }
+                }finally{
+                    if(!transferred)data.getServer().close();
                 }
-                progress.accept((double)(i+1)/images.size(),entry.getImageName()+" · Saved");
             }
-        } finally { monitor.interrupt(); }
+        }finally{
+            monitor.interrupt();
+            if(pending!=null)pending.data().getServer().close();
+        }
         var record=new JsonObject();
         for(int i=0;i<4;i++)record.addProperty(List.of("read","processing","measurements","write").get(i),phases[i]/1e9);
+        record.addProperty("overlapSeconds",phases[4]/1e9);
+        record.addProperty("pipelinedFields",pipelined);
         record.add("images",details);
         if(java.nio.file.Files.isDirectory(folder))
             java.nio.file.Files.writeString(folder.resolve("segmentation-metrics.json"),record.toString());
         return images;
+    }
+
+    private record Interval(long start,long end){}
+    private record Pending(ProjectImageEntry<BufferedImage> entry,ImageData<BufferedImage> data,
+            List<Prediction.Region> areas,List<List<PathObject>> results,Future<Interval> task) {
+        void save(Job job,QuPathGUI gui,Project<BufferedImage> project,Prediction.Settings s,String id,String owner,
+                  JsonArray details,long[] phases,long opened,long predicted,BooleanSupplier cancelled)throws Exception{
+            try(var server=data.getServer()){
+                if(task!=null){
+                    try{
+                        var measured=task.get();
+                        phases[2]+=measured.end()-measured.start();
+                        phases[4]+=Math.max(0,Math.min(predicted,measured.end())-Math.max(opened,measured.start()));
+                    }catch(ExecutionException error){
+                        if(error.getCause() instanceof Exception cause)throw cause;
+                        throw error;
+                    }
+                }
+                job.check();
+                Prediction.attach(job,data,areas,s,id,owner,results);
+                var counts=new java.util.TreeMap<Integer,Integer>();
+                for(int t=0;t<server.nTimepoints();t++)counts.put(t+1,0);
+                for(var obj:data.getHierarchy().getDetectionObjects())
+                    if(id.equals(obj.getMetadata().get("CI Workflow step")) && obj.hasROI())
+                        counts.merge(obj.getROI().getT()+1,1,Integer::sum);
+                var detail=new JsonObject();detail.addProperty("image",entry.getImageName());
+                detail.add("detectionsByFrame",new Gson().toJsonTree(counts));details.add(detail);
+                long saving=System.nanoTime();
+                job.apply(()->{
+                    if(cancelled.getAsBoolean() || gui!=null && gui.getProject()!=project)
+                        throw new CancellationException();
+                    try { entry.saveImageData(data); }
+                    catch(java.io.IOException ex){throw new java.io.UncheckedIOException(ex);}
+                });
+                phases[3]+=System.nanoTime()-saving;
+            }
+        }
     }
 
     private static Prediction.Settings settings(JsonObject config) {

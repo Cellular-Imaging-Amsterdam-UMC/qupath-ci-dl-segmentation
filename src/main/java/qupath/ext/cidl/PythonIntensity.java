@@ -35,31 +35,7 @@ final class PythonIntensity {
         if (objects.isEmpty()) return;
         boolean cells = objects.getFirst().isCell();
         int bytes = server.getPixelType() == PixelType.UINT8 ? 1 : 2;
-        var groups = new LinkedHashMap<Tile, List<Item>>();
-        for (var object : objects) {
-            job.check();
-            var req = RegionRequest.createInstance(server.getPath(), 1, object.getROI()).pad2D(2, 2)
-                    .intersect2D(0, 0, server.getWidth(), server.getHeight());
-            var tile = new Tile(req.getX() / TILE, req.getY() / TILE, req.getZ(), req.getT());
-            groups.computeIfAbsent(tile, key -> new ArrayList<>()).add(new Item(object, req));
-        }
-        // Bound each task by the sum of object bounding boxes, even for overlapping detections.
-        var batches = new ArrayList<List<Item>>();
-        for (var group : groups.values()) {
-            long total = 0;
-            int start = 0;
-            for (int i = 0; i < group.size(); i++) {
-                var req = group.get(i).request();
-                long size = (long)req.getWidth() * req.getHeight() * server.nChannels() * bytes;
-                if (i > start && total + size > 8_388_608) {
-                    batches.add(group.subList(start, i));
-                    total = 0;
-                    start = i;
-                }
-                total += size;
-            }
-            batches.add(group.subList(start, group.size()));
-        }
+        var batches = batches(server, objects, bytes, job);
         var names = names(server, cells);
         var work = Files.createTempDirectory("qupath-ci-intensity-");
         try {
@@ -106,6 +82,62 @@ final class PythonIntensity {
             }
         } finally {
             Job.cleanup(work, job::log);
+        }
+    }
+
+    private static List<List<Item>> batches(ImageServer<BufferedImage> server, List<PathObject> objects,
+                                              int bytes, Job job) {
+        var groups = new LinkedHashMap<Tile, List<Item>>();
+        for (var object : objects) {
+            job.check();
+            var req = RegionRequest.createInstance(server.getPath(), 1, object.getROI()).pad2D(2, 2)
+                    .intersect2D(0, 0, server.getWidth(), server.getHeight());
+            var tile = new Tile(req.getX() / TILE, req.getY() / TILE, req.getZ(), req.getT());
+            groups.computeIfAbsent(tile, key -> new ArrayList<>()).add(new Item(object, req));
+        }
+        // Bound each task by the sum of object bounding boxes, even for overlapping detections.
+        var batches = new ArrayList<List<Item>>();
+        for (var group : groups.values()) {
+            long total = 0;
+            int start = 0;
+            for (int i = 0; i < group.size(); i++) {
+                var req = group.get(i).request();
+                long size = (long)req.getWidth() * req.getHeight() * server.nChannels() * bytes;
+                if (i > start && total + size > 8_388_608) {
+                    batches.add(group.subList(start, i));
+                    total = 0;
+                    start = i;
+                }
+                total += size;
+            }
+            batches.add(group.subList(start, group.size()));
+        }
+        return batches;
+    }
+
+    /** Use exactly the same masks, channel order and bounded tile groups as the Python path. */
+    static void histogram(Job job, ImageServer<BufferedImage> server, List<PathObject> objects) {
+        if (objects.isEmpty()) return;
+        int bytes = server.getPixelType() == PixelType.UINT8 ? 1 : 2;
+        var batches = batches(server, objects, bytes, job);
+        var names = names(server, objects.getFirst().isCell());
+        for (int i=0; i<batches.size(); i+=8) {
+            job.check();
+            batches.subList(i, Math.min(i+8, batches.size())).parallelStream().forEach(items -> {
+                try {
+                    var samples = sample(job, server, items, bytes);
+                    var histogram = new HistogramStats(bytes);
+                    for (int j=0; j<items.size(); j++) {
+                        job.check();
+                        var pixels = samples.get(j);
+                        try (var list = items.get(j).object().getMeasurementList()) {
+                            histogram.write(pixels.values(), pixels.sizes(), server.nChannels(), names, list);
+                        }
+                    }
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            });
         }
     }
 

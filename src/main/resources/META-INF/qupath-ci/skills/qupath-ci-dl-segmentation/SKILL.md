@@ -5,7 +5,7 @@ description: Predict QuPath objects with the CI segmentation extension and expos
 
 # Dl Segmentation
 
-When measurements are enabled, `intensityMethod` defaults to `AUTO`. This uses NumPy for large batches of at least 1024 cells on full-resolution 8-bit images. Use `QUPATH` for native measurements or `PYTHON` to request batching on smaller sets, plain detections and unsigned 16-bit images as well. Unsupported cases stay native. Both routes use the input image channels, QuPath compartments and sample variance. Shape features always use QuPath.
+When measurements are enabled, `intensityMethod` defaults to `AUTO`. This uses HISTOGRAM for at least 256 eligible 16-bit objects and NumPy for large batches of at least 1024 cells on full-resolution 8-bit images. Use `QUPATH` for native measurements or `PYTHON` to request batching on smaller sets, plain detections and unsigned 16-bit images as well. Unsupported cases stay native. Both routes use the input image channels, QuPath compartments and sample variance. Shape features always use QuPath.
 
 Use `SEGMENTATION` with a model and channel names valid in the input set. Choose the model in the native Prediction window. Workflow predictions use saved area annotations when present, otherwise all Z and T planes. Enable shape and intensity measurements if Analysis consumes these results. Keep training in the Training workspace and reuse the resulting model for prediction.
 
@@ -24,3 +24,11 @@ Python batch predictions use automatic overlapping XY tiles up to 2048 × 2048 i
 ## Workflow review in 0.4.17
 
 CI Workflow records segmentation-metrics.json in the step folder with per-frame detection counts and elapsed seconds for opening image data, prediction including expansion, measurements and saving. Prediction includes pixel reads by the backend. CI Workflow 0.1.45 displays this breakdown in Inspect. Zero detections can be a valid result.
+
+## Batch processing in 0.4.18
+
+In Advanced settings, choose Fast histogram (intensityMethod HISTOGRAM) to compute all six statistics for eligible full-resolution unsigned 8-bit and 16-bit cells or detections in Java. Automatic selects it from 256 eligible 16-bit objects. The existing 8-bit Automatic rule and explicit Python and QuPath choices remain available. The pixel masks, pixel compartments and sample variance convention match the batched Python route. Shape measurements use QuPath.
+
+On a multi-image workflow the CPU can measure a detached field while the same model worker processes the next field. This is limited to eligible histogram tasks, single-plane images up to 2048 pixels per side with at most 16 channels, at least 2 GiB Java heap and a device other than explicit CPU. At most two fields are in flight. Results are saved in input order. Use the JVM property qupath.ci.serialFields=true for a serial comparison.
+
+For Python StarDist, CUDA uses deterministic cuDNN selection. A single-pixel instance or an instance filling at least 90% of a patch triggers verification. Two predictions must agree pixel for pixel in at most three attempts. A repeatable small object is preserved. If the predictions disagree or repeatedly contain non-finite polygon data, the step stops without accepting that mask. This check is independent of the tile overlap used for large inputs.

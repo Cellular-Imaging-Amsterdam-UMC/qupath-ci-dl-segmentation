@@ -124,6 +124,7 @@ Every prediction method adds shape and intensity measurements by default.
 Spotiflow also preserves its spot probability and counts.
 
 **Advanced settings → Intensity measurement method** defaults to **Automatic**.
+For 256 or more eligible 16-bit objects it uses **Fast histogram**.
 For 1,024 or more cell detections on an 8-bit image at downsample 1, the
 extension batches channel samples in Python. It reads complete objects across
 tile boundaries using the same ImageJ masks as QuPath. A missing Python
@@ -180,3 +181,11 @@ the ratio, and a missing ratio uses 3×.
 ## Workflow review in 0.4.17
 
 CI Workflow records segmentation-metrics.json in the step folder with per-frame detection counts and elapsed seconds for opening image data, prediction including expansion, measurements and saving. Prediction includes pixel reads by the backend. CI Workflow 0.1.45 displays this breakdown in Inspect. Zero detections can be a valid result.
+
+## Batch processing in 0.4.18
+
+In Advanced settings, choose Fast histogram (intensityMethod HISTOGRAM) to compute all six statistics for eligible full-resolution unsigned 8-bit and 16-bit cells or detections in Java. Automatic selects it from 256 eligible 16-bit objects. The existing 8-bit Automatic rule and explicit Python and QuPath choices remain available. The pixel masks, pixel compartments and sample variance convention match the batched Python route. Shape measurements use QuPath.
+
+On a multi-image workflow the CPU can measure a detached field while the same model worker processes the next field. This is limited to eligible histogram tasks, single-plane images up to 2048 pixels per side with at most 16 channels, at least 2 GiB Java heap and a device other than explicit CPU. At most two fields are in flight. Results are saved in input order. Use the JVM property qupath.ci.serialFields=true for a serial comparison.
+
+For Python StarDist, CUDA uses deterministic cuDNN selection. A single-pixel instance or an instance filling at least 90% of a patch triggers verification. Two predictions must agree pixel for pixel in at most three attempts. A repeatable small object is preserved. If the predictions disagree or repeatedly contain non-finite polygon data, the step stops without accepting that mask. This check is independent of the tile overlap used for large inputs.

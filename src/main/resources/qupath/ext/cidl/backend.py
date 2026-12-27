@@ -299,15 +299,46 @@ def patch_pixel_size(patch, config):
     return config.get("pixel_size") or patch.get("pixelSize")
 
 
+def verified_stardist(predict, shape):
+    """Require pixel agreement on anomalous masks, without deleting small objects."""
+    candidates = []
+    for attempt in range(3):
+        mask, details = predict()
+        if mask.shape != shape or mask.dtype.kind not in "iu" or np.any(mask < 0):
+            raise ValueError("Invalid StarDist label image")
+        if not all(np.isfinite(details[key]).all() for key in ("prob", "dist") if key in details):
+            print("StarDist verification: non-finite polygon, repeating inference.", flush=True)
+            continue
+        if attempt == 0:
+            _, counts = np.unique(mask[mask > 0], return_counts=True)
+            if not len(counts) or (counts.min() > 1 and counts.max() < mask.size * .90):
+                return mask
+            print("StarDist verification: single-pixel or near-field-sized instance. Rechecking.", flush=True)
+        for previous in candidates:
+            if np.array_equal(mask, previous):
+                print(f"StarDist verification: confirmed mask after {attempt + 1} predictions.", flush=True)
+                return mask
+        candidates.append(mask.copy())
+    raise RuntimeError("StarDist predictions disagree. No verified mask for this image. Check the image and device.")
+
+
 def predict_stardist(config, device):
     from cistardist_pytorch import StarDist2D
 
+    if str(device).startswith("cuda"):
+        import torch
+        # The worker is dedicated to one model and step. Keep its numerical precision.
+        torch.backends.cudnn.benchmark = False
+        torch.backends.cudnn.deterministic = True
     model = step_model(config, device, lambda: StarDist2D.from_folder(config["model"], device=device))
     print(f"StarDist PyTorch · {config['model']} · {device}")
     for index, patch in enumerate(config["patches"], 1):
         print(f"StarDist region {index} of {len(config['patches'])}")
         data = load_image(patch, config)[..., 0]
-        labels, _ = model.predict_instances(data, prob_thresh=config.get("threshold"), nms_thresh=config.get("nms"))
+        labels = verified_stardist(
+            lambda: model.predict_instances(data, prob_thresh=config.get("threshold"), nms_thresh=config.get("nms")),
+            data.shape,
+        )
         save_instances(patch, labels)
 
 

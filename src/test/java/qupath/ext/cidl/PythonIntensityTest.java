@@ -44,6 +44,14 @@ class PythonIntensityTest {
         assertEquals(IntensityMethod.AUTO, settings(null).intensityMethod());
         var saved = ModelLibrary.Options.from(settings("QUPATH"));
         assertEquals(IntensityMethod.QUPATH, gson.fromJson(gson.toJson(saved), ModelLibrary.Options.class).intensityMethod());
+        try (var server = new WrappedBufferedImageServer("test", new BufferedImage(32, 32, BufferedImage.TYPE_USHORT_GRAY))) {
+            assertTrue(IntensityMethod.AUTO.useHistogram(server,cells.subList(0,256),1));
+            assertFalse(IntensityMethod.AUTO.useHistogram(server,cells.subList(0,255),1));
+            assertTrue(IntensityMethod.HISTOGRAM.useHistogram(server,List.of(roi),1));
+            assertFalse(IntensityMethod.HISTOGRAM.useHistogram(server,List.of(roi),2));
+            assertFalse(IntensityMethod.PYTHON.useHistogram(server,cells,1));
+            assertFalse(IntensityMethod.QUPATH.useHistogram(server,cells,1));
+        }
         try (var server = new WrappedBufferedImageServer("test", new BufferedImage(32, 32, BufferedImage.TYPE_BYTE_GRAY))) {
             assertTrue(IntensityMethod.AUTO.usePython(server, cells, 1));
             assertFalse(IntensityMethod.AUTO.usePython(server, cells.subList(1, cells.size()), 1));
@@ -83,6 +91,17 @@ class PythonIntensityTest {
                             expected.add(row);
                             list.clear();
                             list.put("Probability", 0.75);
+                        }
+                    }
+                    PythonIntensity.histogram(job, server, objects);
+                    for (int i=0;i<objects.size();i++) {
+                        try (var list=objects.get(i).getMeasurementList()) {
+                            assertEquals(.75,list.get("Probability"));
+                            assertEquals(expected.get(i).size()+1,list.size());
+                            for (var value:expected.get(i).entrySet())
+                                assertEquals(value.getValue().doubleValue(),list.get(value.getKey()),value.getKey());
+                            list.clear();
+                            list.put("Probability",.75);
                         }
                     }
                     PythonIntensity.measure(job, server, objects, settings("PYTHON"));
