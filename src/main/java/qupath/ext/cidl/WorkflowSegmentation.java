@@ -104,11 +104,14 @@ public final class WorkflowSegmentation {
                 job.cancel();
             } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
         });
+        long[] phases=new long[4];
+        var details=new JsonArray();
         try (job) {
             for (int i=0;i<images.size();i++) {
                 index.set(i);
                 if(cancelled.getAsBoolean())throw new CancellationException();
                 var entry=images.get(i);
+                long opened=System.nanoTime();
                 var data=entry.readImageData();
                 try (var server=data.getServer()) {
                     if (replace) {
@@ -118,7 +121,16 @@ public final class WorkflowSegmentation {
                         if (!old.isEmpty()) data.getHierarchy().removeObjects(old,true);
                     }
                     var areas=workflowRegions(data);
-                    Prediction.run(job,data,areas,s,id,owner);
+                    phases[0]+=System.nanoTime()-opened;
+                    Prediction.run(job,data,areas,s,id,owner,phases);
+                    var counts=new java.util.TreeMap<Integer,Integer>();
+                    for(int t=0;t<server.nTimepoints();t++)counts.put(t+1,0);
+                    for(var obj:data.getHierarchy().getDetectionObjects())
+                        if(id.equals(obj.getMetadata().get("CI Workflow step")) && obj.hasROI())
+                            counts.merge(obj.getROI().getT()+1,1,Integer::sum);
+                    var detail=new JsonObject();detail.addProperty("image",entry.getImageName());
+                    detail.add("detectionsByFrame",new Gson().toJsonTree(counts));details.add(detail);
+                    long saving=System.nanoTime();
                     job.check();
                     job.apply(()->{
                         if(cancelled.getAsBoolean() || gui!=null && gui.getProject()!=project)
@@ -126,10 +138,16 @@ public final class WorkflowSegmentation {
                         try { entry.saveImageData(data); }
                         catch(java.io.IOException ex){throw new java.io.UncheckedIOException(ex);}
                     });
+                    phases[3]+=System.nanoTime()-saving;
                 }
                 progress.accept((double)(i+1)/images.size(),entry.getImageName()+" · Saved");
             }
         } finally { monitor.interrupt(); }
+        var record=new JsonObject();
+        for(int i=0;i<4;i++)record.addProperty(List.of("read","processing","measurements","write").get(i),phases[i]/1e9);
+        record.add("images",details);
+        if(java.nio.file.Files.isDirectory(folder))
+            java.nio.file.Files.writeString(folder.resolve("segmentation-metrics.json"),record.toString());
         return images;
     }
 

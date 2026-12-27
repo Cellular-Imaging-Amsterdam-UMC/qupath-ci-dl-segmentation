@@ -176,3 +176,7 @@ The cap applies to nucleus expansion in Cellpose 3, Cellpose-SAM, StarDist,
 StarDist-QP and InstanSeg. InstanSeg's native **Cells** output and Spotiflow's
 spot markers use their own boundaries. Saved presets and workflows can store
 the ratio, and a missing ratio uses 3×.
+
+## Workflow review in 0.4.17
+
+CI Workflow records segmentation-metrics.json in the step folder with per-frame detection counts and elapsed seconds for opening image data, prediction including expansion, measurements and saving. Prediction includes pixel reads by the backend. CI Workflow 0.1.45 displays this breakdown in Inspect. Zero detections can be a valid result.

@@ -20,3 +20,7 @@ https://cellular-imaging-amsterdam-umc.github.io/qupath-ci-catalog/extensions.ht
 - SEGMENTATION (IMAGES → OBJECTS, MEASUREMENTS) https://cellular-imaging-amsterdam-umc.github.io/qupath-ci-catalog/workflow.html#step-segmentation
 
 Python batch predictions use automatic overlapping XY tiles up to 2048 × 2048 including context. Repeated allocation errors can reduce the size to 512. No manual tiling annotations or cleanup script are needed. Check the original calibration and object measurements.
+
+## Workflow review in 0.4.17
+
+CI Workflow records segmentation-metrics.json in the step folder with per-frame detection counts and elapsed seconds for opening image data, prediction including expansion, measurements and saving. Prediction includes pixel reads by the backend. CI Workflow 0.1.45 displays this breakdown in Inspect. Zero detections can be a valid result.

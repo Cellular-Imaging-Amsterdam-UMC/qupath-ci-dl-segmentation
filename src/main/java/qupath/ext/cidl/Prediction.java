@@ -66,7 +66,12 @@ final class Prediction {
 
     static void run(Job job, ImageData<BufferedImage> image, List<Region> regions, Settings s, String workflowStep,
                     String workflowName) throws Exception {
-        var results = compute(job, image, regions, s);
+        run(job,image,regions,s,workflowStep,workflowName,null);
+    }
+
+    static void run(Job job, ImageData<BufferedImage> image,List<Region> regions,Settings s,String workflowStep,
+                    String workflowName,long[] phases)throws Exception{
+        var results = compute(job, image, regions, s, phases);
         job.apply(() -> {
             var hierarchy = image.getHierarchy();
             for (var region : regions) {
@@ -106,6 +111,12 @@ final class Prediction {
 
     static List<List<PathObject>> compute(Job job, ImageData<BufferedImage> image, List<Region> regions, Settings s)
             throws Exception {
+        return compute(job,image,regions,s,null);
+    }
+
+    private static List<List<PathObject>> compute(Job job,ImageData<BufferedImage> image,List<Region> regions,
+            Settings s,long[] phases)throws Exception{
+        long started=System.nanoTime();
         validateExpansion(image, s);
         s = s.withLocalModel();
         var channels = s.channels().resolve(image.getServer());
@@ -113,8 +124,12 @@ final class Prediction {
                 : runPython(job, image, regions, s, channels);
         if (s.usesExpansion())
             results = expandCells(job, image, regions, results, s);
-        if (s.measurements())
+        long measured=System.nanoTime();
+        if (phases!=null)phases[1]+=measured-started;
+        if (s.measurements()){
             addMeasurements(job, image, results, s);
+            if(phases!=null)phases[2]+=System.nanoTime()-measured;
+        }
         return results;
     }
 
